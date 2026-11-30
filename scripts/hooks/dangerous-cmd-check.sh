@@ -73,9 +73,17 @@ check() { printf '%s' "$NORM" | grep -Eiq "$1" && block "$2"; }
 # command. Root/home/system-dir deletes are ANCHORED so legitimate sub-path
 # deletes ("rm -rf /tmp/build", "rm -rf /var/tmp/x", "rm -rf ~/project/dist")
 # are NOT blocked, while wiping a system dir itself (or its glob) IS.
-check 'rm +-[a-z]*r[a-z]* +/( |$|\*)'                'rm -rf /'
-check 'rm +-[a-z]*r[a-z]* +/(etc|usr|bin|sbin|lib64|lib|var|boot|sys|proc|dev|root|opt)($| |/\*?$)' 'rm -rf a system dir'
-check 'rm +-[a-z]*r[a-z]* +(~|\$\{?HOME\}?)( |/?$)'  'rm -rf $HOME'
+#
+# The anchor is where the target's argument ENDS, and a space is only one way
+# to end it: a closing quote (`bash -c "rm -rf /"`), `;`, `&`, `|`, `)`, `}` or
+# a backtick does too. Anchoring on a space alone let each of those through.
+# Q also lets quotes open the target (`rm -rf "/"`).
+Q="[\\\"']*"
+END="${Q}( |\$|[;&|)}\`])"
+RM='rm +-[a-z]*r[a-z]* +'
+check "${RM}${Q}/(\\*|${END})"                       'rm -rf /'
+check "${RM}${Q}/(etc|usr|bin|sbin|lib64|lib|var|boot|sys|proc|dev|root|opt)(/\\*?)?${END}" 'rm -rf a system dir'
+check "${RM}${Q}(~|\\\$\\{?HOME\\}?)/?${END}"        'rm -rf $HOME'
 check 'rm +.*--no-preserve-root'                     'rm --no-preserve-root'
 check 'dd +if=/dev/'                                 'dd if=/dev/...'
 check 'mkfs\.'                                       'mkfs.*'

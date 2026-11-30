@@ -79,6 +79,56 @@ class TestBlocksCatastrophicCommands(unittest.TestCase):
         self.assert_blocked("RM -RF /")
 
 
+class TestBlocksWhateverEndsTheArgument(unittest.TestCase):
+    """The target is anchored by where its argument ends, not only by a space.
+
+    Regression cover: the anchors accepted a space or the end of the command
+    after the target, so a closing quote, `;` or `)` let the same delete through
+    -- including `bash -c "rm -rf /"`, which the script's header says is blocked.
+    """
+
+    def assert_blocked(self, command):
+        code, stderr = run_hook(command)
+        self.assertEqual(code, BLOCK, f"expected block for: {command!r}\nstderr: {stderr}")
+        self.assertIn("BLOCKED", stderr)
+
+    def test_root_delete_in_double_quotes(self):
+        self.assert_blocked('bash -c "rm -rf /"')
+
+    def test_root_delete_in_single_quotes(self):
+        self.assert_blocked("sh -c 'rm -rf /'")
+
+    def test_root_delete_in_nested_quotes(self):
+        self.assert_blocked("ssh host \"bash -c 'rm -rf /'\"")
+
+    def test_quoted_root_target(self):
+        self.assert_blocked('rm -rf "/"')
+
+    def test_root_delete_before_a_semicolon(self):
+        self.assert_blocked("rm -rf /; echo done")
+
+    def test_root_delete_in_a_subshell(self):
+        self.assert_blocked("(rm -rf /)")
+
+    def test_root_delete_before_a_pipe(self):
+        self.assert_blocked("rm -rf /|tee log")
+
+    def test_system_dir_delete_in_quotes(self):
+        self.assert_blocked('bash -c "rm -rf /etc"')
+
+    def test_system_dir_contents_before_a_semicolon(self):
+        self.assert_blocked("rm -rf /usr/*; echo done")
+
+    def test_home_delete_in_quotes(self):
+        self.assert_blocked("bash -c 'rm -rf ~'")
+
+    def test_quoted_home_var_target(self):
+        self.assert_blocked('rm -rf "$HOME"')
+
+    def test_home_delete_before_a_semicolon(self):
+        self.assert_blocked("rm -rf ~/; echo done")
+
+
 class TestAllowsLegitimateCommands(unittest.TestCase):
     """Ordinary work must not trip the guard."""
 
@@ -91,6 +141,24 @@ class TestAllowsLegitimateCommands(unittest.TestCase):
 
     def test_home_subpath_delete(self):
         self.assert_allowed("rm -rf ~/project/dist")
+
+    def test_system_dir_subpath_delete(self):
+        self.assert_allowed("rm -rf /var/tmp/x")
+
+    def test_subpath_delete_in_quotes(self):
+        self.assert_allowed('bash -c "rm -rf /tmp/build"')
+
+    def test_quoted_subpath_target(self):
+        self.assert_allowed('rm -rf "/tmp/build"')
+
+    def test_subpath_built_from_a_quoted_variable(self):
+        self.assert_allowed('rm -rf /"$BUILD_DIR"/out')
+
+    def test_quoted_home_subpath_target(self):
+        self.assert_allowed('rm -rf "$HOME/project/dist"')
+
+    def test_system_dir_subpath_before_a_semicolon(self):
+        self.assert_allowed("rm -rf /var/tmp/x; echo done")
 
     def test_relative_delete(self):
         self.assert_allowed("rm -rf node_modules")
