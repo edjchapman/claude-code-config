@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/edjchapman/claude-code-config/compare/2.1.0...2.1.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **scripts:** derive setup-project help from the templates on disk ([#222](https://github.com/edjchapman/claude-code-config/issues/222)) ([3233a1a](https://github.com/edjchapman/claude-code-config/commit/3233a1a24500a0e4a8ed383e07a66584a52acf66))
+
 ## [2.1.0](https://github.com/edjchapman/claude-code-config/compare/2.0.0...2.1.0) (2026-11-25)
 
 
