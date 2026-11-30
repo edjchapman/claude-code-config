@@ -204,6 +204,10 @@ def _write_scripts(root: Path) -> None:
         "# Why: it closes the loop pre-compaction\n# only half-opened.\n#\n"
         "# Implementation notes that must not be projected.\nset -u\n"
     )
+    # Both are bound by make_readme_fixture, and a bound script must be
+    # executable (the hook-integrity invariant).
+    for script in hooks_dir.iterdir():
+        script.chmod(0o755)
     cli_dir = root / "scripts" / "cli"
     cli_dir.mkdir(parents=True)
     (cli_dir / "report.sh").write_text(

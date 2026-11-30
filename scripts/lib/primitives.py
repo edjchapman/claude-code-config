@@ -18,6 +18,7 @@ catalogs and stage it for commit (issue #128).
 
 from __future__ import annotations
 
+import stat
 from enum import Enum
 from pathlib import Path
 from typing import NamedTuple
@@ -281,9 +282,40 @@ def hook_bindings(root: Path) -> list[HookBinding]:
             label = f"{event} ({matcher})" if matcher else event
             for hook in entry.get("hooks", []):
                 script = hook.get("command", "").rsplit("/", 1)[-1]
-                summary, why = script_doc(root / "scripts" / "hooks" / script)
+                path = root / "scripts" / "hooks" / script
+                _check_hook_integrity(path)
+                summary, why = script_doc(path)
                 result.append(HookBinding(event, label, script, summary, why))
     return result
+
+
+def _check_hook_integrity(path: Path) -> None:
+    """The hook-integrity invariant (CONTEXT.md): a bound script can be run.
+
+    The harness executes a binding's script directly, so one that is missing,
+    or lost its execute bit or its shebang, fails every time its event fires,
+    and no catalog would look wrong. The owner execute bit is read off the
+    working tree's file mode rather than asked of the OS (os.access), so the
+    answer does not depend on which user runs the check; it is also the bit
+    git records.
+    """
+    name = f"scripts/hooks/{path.name}"
+    if not path.is_file():
+        raise GenerationError(
+            f"hook-integrity invariant: {name} is bound in hooks/hooks.json but does not exist"
+        )
+    if not path.stat().st_mode & stat.S_IXUSR:
+        raise GenerationError(
+            f"hook-integrity invariant: {name} is bound in hooks/hooks.json but is not "
+            f"executable — run `chmod +x {name}`"
+        )
+    with path.open("rb") as script:
+        if script.read(2) != b"#!":
+            raise GenerationError(
+                f"hook-integrity invariant: {name} is bound in hooks/hooks.json but does not "
+                f"start with a shebang — the harness runs it directly, so its first line "
+                f"must name an interpreter"
+            )
 
 
 def hook_scripts(root: Path, bindings: list[HookBinding]) -> list[HookScript]:

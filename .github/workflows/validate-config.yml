@@ -155,56 +155,15 @@ jobs:
         # hooks/hooks.json is the source of truth for hook definitions
         # (ADR-0001); settings.json's hooks key, the README catalogs and
         # the docs/architecture.md reference lists are generated regions.
+        # The same run enforces the declared invariants, hook integrity
+        # among them: every bound script exists, is executable and starts
+        # with a shebang.
         # Also runnable locally (python3 scripts/generate.py --check) for a
         # pre-push check; pre-commit runs write mode to regenerate.
         run: python3 scripts/generate.py --check
 
       - name: Generator CLI tests
         run: python3 -m unittest discover -s tests
-
-      - name: Every hook command must reference an existing executable script with a shebang
-        # Catches typos in hook paths and hook scripts that were renamed without
-        # the settings.json reference being updated.
-        run: |
-          python3 <<'PY'
-          import json
-          import os
-          import sys
-
-          errors = []
-          for source in ('settings.json', 'hooks/hooks.json'):
-              with open(source) as f:
-                  data = json.load(f)
-              hooks = data.get('hooks', {})
-              for event, entries in hooks.items():
-                  for entry in entries:
-                      for hook in entry.get('hooks', []):
-                          if hook.get('type') != 'command':
-                              continue
-                          cmd = hook.get('command', '')
-                          # Hook commands use ${CLAUDE_PLUGIN_ROOT:-...readlink...}
-                          # followed by a path under scripts/hooks/. Extract the
-                          # script-relative path so we can check it on disk.
-                          if 'scripts/hooks/' not in cmd:
-                              errors.append(f'{source} {event}: command does not reference scripts/hooks/: {cmd}')
-                              continue
-                          script_rel = 'scripts/hooks/' + cmd.split('scripts/hooks/', 1)[1].split()[0]
-                          if not os.path.isfile(script_rel):
-                              errors.append(f'{source} {event}: referenced script does not exist: {script_rel}')
-                              continue
-                          if not os.access(script_rel, os.X_OK):
-                              errors.append(f'{source} {event}: referenced script is not executable: {script_rel}')
-                          with open(script_rel, 'rb') as sf:
-                              first_line = sf.readline()
-                          if not first_line.startswith(b'#!'):
-                              errors.append(f'{source} {event}: referenced script lacks a shebang: {script_rel}')
-
-          if errors:
-              for e in errors:
-                  print(e)
-              sys.exit(1)
-          print('All hook script references are valid.')
-          PY
 
   check-context-budget:
     name: Check always-loaded context stays within budget

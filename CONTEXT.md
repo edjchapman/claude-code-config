@@ -101,6 +101,12 @@ Ubiquitous language for this repo. Skills and agents should use these terms exac
   a non-hook (`NON_HOOK_SCRIPTS`) with what runs it instead. Restores what the
   retired mention-grep checker caught: a script added and never wired. Enforced
   by the generator's `--check`, like the scheduling invariant.
+- **Hook-integrity invariant** — the rule that every script a binding in
+  `hooks/hooks.json` fires exists, is executable, and starts with a shebang. The
+  harness runs a bound script directly, so one that fails this fails each time its
+  event fires while every catalog still looks right. The converse of the
+  wired-coverage invariant (every script has a binding; every binding has a runnable
+  script), and enforced the same way.
 - **No-count rule** — hand-written prose in a catalog-bearing doc states no count
   of primitives, cloud routines, or enabled plugins; every count is a generated
   region. Asserted by the generator's `--check` over the hand-written spans and

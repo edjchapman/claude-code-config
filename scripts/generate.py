@@ -21,13 +21,16 @@ region's source. Targets registered here:
                   lacks something it now has.
 
 Beyond the targets, this generator enforces the repo's declared invariants
-(the first, second and fourth are CONTEXT.md glossary terms), every one a
+(the first three and the fifth are CONTEXT.md glossary terms), every one a
 named error rather than a stale doc:
 
   scheduling      a routine-fired skill stays model-invocable; a user-only
                   skill keeps its flag (lib/primitives.py).
   wired-coverage  every tracked scripts/hooks/*.sh is fired by a binding or
                   declared a non-hook (NON_HOOK_SCRIPTS, lib/primitives.py).
+  hook-integrity  every script a binding fires exists, is executable and
+                  starts with a shebang (lib/primitives.py); the harness
+                  runs it directly.
   documented      a wired event appears in the declared platform catalog
                   (DOCUMENTED_EVENTS, lib/architecture_catalogs.py), so the
                   "not wired" table stays the complement of the docs.
