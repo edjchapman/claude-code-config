@@ -59,7 +59,24 @@ Extract ticket ID from branch name patterns:
 - If no base URL is configured, include the ticket ID as plain text and note:
   "Jira base URL not configured in project CLAUDE.md - add manually if needed"
 
-### Step 5: Check for PR template
+### Step 5: Find the GitHub issue this branch resolves
+
+A closing keyword in the PR body closes the issue when the PR merges, so write
+one only for an issue the branch **resolves**. An issue it mentions, builds
+towards or partly addresses is not resolved.
+
+- Look for an issue number in the branch name (`fix/123-short-name`), the commit
+  messages and the conversation, then read it with `gh issue view <n>`.
+- **Resolved:** add `Closes #N` on its own line in the body, one line per issue.
+  It must be in the body, not only in a commit message: a squash merge can
+  replace the commit messages with the PR body.
+- **Not resolved, or no issue:** write no closing keyword, and delete the
+  template's `Closes #N` placeholder. Reference partial work as `Part of #N`.
+- **Unclear:** ask which issue, if any, this PR should close. Do not guess.
+- **Never close an automated tracking thread** (a long-lived issue that a routine
+  or bot posts to), even when it prompted the work. Reference it as `Refs #N`.
+
+### Step 6: Check for PR template
 
 Search for PR templates in order:
 
@@ -71,14 +88,14 @@ Search for PR templates in order:
 **If template found:**
 
 - Use template as base structure for PR body
-- Merge Jira context and commit analysis into template sections
+- Merge Jira context, the closing keyword and commit analysis into template sections
 - Fill in template placeholders where possible
 
 **If no template found:**
 
-- Use default structure (see Step 6)
+- Use default structure (see Step 7)
 
-### Step 6: Generate PR description
+### Step 7: Generate PR description
 
 **Default structure (if no template):**
 
@@ -101,17 +118,22 @@ Search for PR templates in order:
 
 ## Related Issues
 
+Closes #N
+
 - [TICKET-ID](<base_url>/TICKET-ID) - {summary from Jira if available}
 ```
 
-### Step 7: Ask for confirmation before creating
+Drop `Closes #N` when Step 5 found no resolved issue.
+
+### Step 8: Ask for confirmation before creating
 
 - Show the proposed title and description
 - Confirm the base branch (usually main)
 - If Jira ticket found, confirm linking is correct
+- If the body carries a closing keyword, confirm that issue should close on merge
 - Ask if ready to create
 
-### Step 8: Create the PR (only when confirmed)
+### Step 9: Create the PR (only when confirmed)
 
 ```bash
 gh pr create --title "<title>" --body "<body>"
