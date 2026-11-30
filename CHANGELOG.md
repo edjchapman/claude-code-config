@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.3.0](https://github.com/edjchapman/claude-code-config/compare/2.2.0...2.3.0) (2026-11-30)
+
+
+### Features
+
+* **skills:** prompt for a closing keyword in pull requests ([#239](https://github.com/edjchapman/claude-code-config/issues/239)) ([af15e02](https://github.com/edjchapman/claude-code-config/commit/af15e02d5245cfd8ad3a9cc576a4f6f14c8b38c7))
+
+
+### Bug Fixes
+
+* **hooks:** keep the Edit/Write nudge on Monitor commands ([#238](https://github.com/edjchapman/claude-code-config/issues/238)) ([ceb36c6](https://github.com/edjchapman/claude-code-config/commit/ceb36c6eb2f3a46ed0bcb90f3530934b52700339))
+
 ## [2.2.0](https://github.com/edjchapman/claude-code-config/compare/2.1.1...2.2.0) (2026-11-30)
 
 
