@@ -308,6 +308,32 @@ class ArchitectureReference(unittest.TestCase):
         self.assertIn("three.sh", result.stderr)
         self.assertIn("wired-coverage", result.stderr)
 
+    def test_bound_script_that_is_not_executable_is_a_named_error(self) -> None:
+        """The harness runs a bound script directly, so it fails each time it fires."""
+        (self.root / "scripts" / "hooks" / "one.sh").chmod(0o644)
+        result = run_generate(self.root, "--check")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("hook-integrity", result.stderr)
+        self.assertIn("scripts/hooks/one.sh", result.stderr)
+        self.assertIn("not executable", result.stderr)
+
+    def test_binding_to_a_missing_script_is_a_named_error(self) -> None:
+        (self.root / "scripts" / "hooks" / "two.sh").unlink()
+        result = run_generate(self.root, "--check")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("hook-integrity", result.stderr)
+        self.assertIn("scripts/hooks/two.sh", result.stderr)
+        self.assertIn("does not exist", result.stderr)
+
+    def test_bound_script_without_a_shebang_is_a_named_error(self) -> None:
+        script = self.root / "scripts" / "hooks" / "two.sh"
+        script.write_text("# Restores state after compaction\nset -u\n")
+        result = run_generate(self.root, "--check")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("hook-integrity", result.stderr)
+        self.assertIn("scripts/hooks/two.sh", result.stderr)
+        self.assertIn("shebang", result.stderr)
+
     def test_declared_non_hook_script_is_exempt_and_catalogued(self) -> None:
         """statusline.sh lives beside the hooks by design; the exemption list says so."""
         (self.root / "scripts" / "hooks" / "statusline.sh").write_text(
