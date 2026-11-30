@@ -77,6 +77,18 @@
         ]
       }
     ],
+    "PreSkillShellCommand": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT:-$(readlink ~/.claude/agents | xargs dirname)}/scripts/hooks/dangerous-cmd-check.sh",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
     "PreCompact": [
       {
         "hooks": [
