@@ -89,6 +89,30 @@ check_python() {
   fi
 }
 
+# Each template with the `_description` it carries, read off disk: a list
+# written out by hand here fell seven templates behind the directory.
+# Without python3 the names still print, so --help never fails.
+print_templates() {
+  if command -v python3 &> /dev/null; then
+    python3 - "$TEMPLATES_PATH" << 'PY'
+import json
+import sys
+from pathlib import Path
+
+for path in sorted(Path(sys.argv[1]).glob("*.json")):
+    try:
+        description = json.loads(path.read_text()).get("_description", "")
+    except (OSError, ValueError):
+        description = ""
+    print(f"  {path.stem:<11} {description}".rstrip())
+PY
+  else
+    for template in "$TEMPLATES_PATH"/*.json; do
+      echo "  $(basename "$template" .json)"
+    done
+  fi
+}
+
 # Show help
 show_help() {
   echo "Setup project-level Claude Code configuration"
@@ -111,14 +135,8 @@ show_help() {
   echo "  $0 --help, -h              Show this help"
   echo ""
   echo "Available templates:"
-  echo "  all       All templates below (full permissions)"
-  echo "  base      Git, GitHub CLI, basic file operations (always included)"
-  echo "  python    Python: pytest, mypy, ruff, pip, uv, poetry"
-  echo "  django    Django: pytest, docker compose, uv, make"
-  echo "  react     React/TypeScript: npm, vitest, playwright"
-  echo "  node      Node.js: npm, yarn, pnpm, vitest, eslint"
-  echo "  go        Go: go build/test/run, golangci-lint"
-  echo "  terraform Terraform: fmt, validate, plan, init"
+  echo "  all         All templates below (full permissions)"
+  print_templates
   echo ""
   echo "Examples:"
   echo "  $0 python               # Python project"
