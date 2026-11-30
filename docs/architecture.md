@@ -146,32 +146,33 @@ Prompt-type hooks invoke a fast model on every fire and incur token cost. Becaus
 
 <!-- prettier-ignore-start -->
 
-Claude Code documents **33** hook events; this repo wires 13 of them above. Documented events it does not wire, with their matcher field as confirmed against the docs on 2026-11-19:
+Claude Code documents **34** hook events; this repo wires 13 of them above. Documented events it does not wire, with their matcher field as confirmed against the docs on 2026-11-30:
 
-| Event                 | Fires when                                                      | Matcher field                                       |
-| --------------------- | --------------------------------------------------------------- | --------------------------------------------------- |
-| `Setup`               | started with `--init` / `--init-only` / `--maintenance`         | CLI flag                                            |
-| `UserPromptExpansion` | a typed command expands into a prompt, before it reaches Claude | command name                                        |
-| `PermissionDenied`    | a tool call is denied by the auto-mode classifier               | tool name                                           |
-| `PostToolBatch`       | a full batch of parallel tool calls resolves                    | none (no-matcher)                                   |
-| `MessageDisplay`      | assistant message text is displayed                             | none (no-matcher)                                   |
-| `SubagentStart`       | a subagent is spawned                                           | agent type                                          |
-| `TaskCreated`         | a task is created via `TaskCreate`                              | none (no-matcher)                                   |
-| `TaskCompleted`       | a task is marked completed                                      | none (no-matcher)                                   |
-| `TeammateIdle`        | an agent-team teammate is about to go idle                      | none (no-matcher)                                   |
-| `InstructionsLoaded`  | a `CLAUDE.md` / `.claude/rules/*.md` loads into context         | load reason (`session_start`, `path_glob_match`, …) |
-| `ConfigChange`        | a configuration file changes during a session                   | configuration source                                |
-| `CwdChanged`          | the working directory changes                                   | none (no-matcher)                                   |
-| `DirectoryAdded`      | a working directory is added mid-session                        | how it was added                                    |
-| `FileChanged`         | a watched file changes on disk                                  | filename(s) to watch                                |
-| `WorktreeCreate`      | a worktree is being created                                     | none (no-matcher)                                   |
-| `WorktreeRemove`      | a worktree is being removed                                     | none (no-matcher)                                   |
-| `PreModelSwitch`      | before a model switch is applied                                | canonical model name                                |
-| `PostModelSwitch`     | after the session's model changes                               | canonical model name                                |
-| `Elicitation`         | an MCP server requests user input during a tool call            | MCP server name                                     |
-| `ElicitationResult`   | a user responds to an MCP elicitation                           | MCP server name                                     |
+| Event                  | Fires when                                                          | Matcher field                                       |
+| ---------------------- | ------------------------------------------------------------------- | --------------------------------------------------- |
+| `Setup`                | started with `--init` / `--init-only` / `--maintenance`             | CLI flag                                            |
+| `UserPromptExpansion`  | a typed command expands into a prompt, before it reaches Claude     | command name                                        |
+| `PermissionDenied`     | a tool call is denied by the auto-mode classifier                   | tool name                                           |
+| `PreSkillShellCommand` | before a loading skill's injected shell command runs (can block it) | tool name (`Bash`, `PowerShell`)                    |
+| `PostToolBatch`        | a full batch of parallel tool calls resolves                        | none (no-matcher)                                   |
+| `MessageDisplay`       | assistant message text is displayed                                 | none (no-matcher)                                   |
+| `SubagentStart`        | a subagent is spawned                                               | agent type                                          |
+| `TaskCreated`          | a task is created via `TaskCreate`                                  | none (no-matcher)                                   |
+| `TaskCompleted`        | a task is marked completed                                          | none (no-matcher)                                   |
+| `TeammateIdle`         | an agent-team teammate is about to go idle                          | none (no-matcher)                                   |
+| `InstructionsLoaded`   | a `CLAUDE.md` / `.claude/rules/*.md` loads into context             | load reason (`session_start`, `path_glob_match`, …) |
+| `ConfigChange`         | a configuration file changes during a session                       | configuration source                                |
+| `CwdChanged`           | the working directory changes                                       | none (no-matcher)                                   |
+| `DirectoryAdded`       | a working directory is added mid-session                            | how it was added                                    |
+| `FileChanged`          | a watched file changes on disk                                      | filename(s) to watch                                |
+| `WorktreeCreate`       | a worktree is being created                                         | none (no-matcher)                                   |
+| `WorktreeRemove`       | a worktree is being removed                                         | none (no-matcher)                                   |
+| `PreModelSwitch`       | before a model switch is applied                                    | canonical model name                                |
+| `PostModelSwitch`      | after the session's model changes                                   | canonical model name                                |
+| `Elicitation`          | an MCP server requests user input during a tool call                | MCP server name                                     |
+| `ElicitationResult`    | a user responds to an MCP elicitation                               | MCP server name                                     |
 
-Most useful to adopt here: **`PermissionDenied`** could feed a permission-tuning workflow.
+Most useful to adopt here: **`PermissionDenied`** could feed a permission-tuning workflow; **`PreSkillShellCommand`** could run the dangerous-command guard on skill-injected commands, which skip PreToolUse.
 
 <!-- prettier-ignore-end -->
 <!-- END GENERATED: arch-unwired-events -->

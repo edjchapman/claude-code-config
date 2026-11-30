@@ -46,7 +46,7 @@ class PlatformEvent(NamedTuple):
     adopt: str = ""  # why it would be worth wiring here, if it would
 
 
-EVENTS_VERIFIED_ON = "2026-11-19"
+EVENTS_VERIFIED_ON = "2026-11-30"
 
 NO_MATCHER = "none (no-matcher)"
 
@@ -88,6 +88,12 @@ DOCUMENTED_EVENTS = [
         "a tool call is denied by the auto-mode classifier",
         "tool name",
         "could feed a permission-tuning workflow",
+    ),
+    PlatformEvent(
+        "PreSkillShellCommand",
+        "before a loading skill's injected shell command runs (can block it)",
+        "tool name (`Bash`, `PowerShell`)",
+        "could run the dangerous-command guard on skill-injected commands, which skip PreToolUse",
     ),
     PlatformEvent("PostToolUse", "after a tool call succeeds", "tool name"),
     PlatformEvent("PostToolUseFailure", "after a tool call fails", "tool name"),
