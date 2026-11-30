@@ -7,6 +7,29 @@ on:
     branches: [main]
 
 jobs:
+  pre-commit:
+    # The main-protection ruleset matches required checks by job name, so
+    # renaming this job orphans its check.
+    name: Run the pre-commit gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.11"
+
+      - name: Install pre-commit
+        run: pip install pre-commit
+
+      # The same command as a local commit's gate, so a hook added to
+      # .pre-commit-config.yaml is enforced here by construction. A hook
+      # that rewrites a file (a formatter, a stale generated region) exits
+      # non-zero, and the diff shows what a local run would have fixed.
+      - name: Run every pre-commit hook
+        run: pre-commit run --all-files --show-diff-on-failure
+
   validate-json:
     name: Validate JSON files
     runs-on: ubuntu-latest
