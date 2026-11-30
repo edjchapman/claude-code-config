@@ -81,11 +81,14 @@ jobs:
         # and CI can't disagree; bump both together.
         run: pip install ruff==0.7.4
 
+      # The whole repo, as pre-commit's ruff hooks do: Python also lives in
+      # tests/, skills/ and the vendored tooling/ payload, and a pull request
+      # opened without pre-commit installed (a cloud routine) is linted only here.
       - name: Run ruff check
-        run: ruff check scripts/
+        run: ruff check .
 
       - name: Run ruff format check
-        run: ruff format --check scripts/
+        run: ruff format --check .
 
   shellcheck:
     name: Lint shell scripts
