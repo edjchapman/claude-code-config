@@ -5,7 +5,8 @@
 #   1. the hook scripts in scripts/hooks/, which the harness executes with a
 #      JSON payload on stdin (exit 0 = allow, exit 2 = block, reason on stderr);
 #   2. the generator CLI, scripts/generate.py;
-#   3. the installers, scripts/setup-global.sh and scripts/setup-project.sh.
+#   3. the installers, scripts/setup-global.sh, scripts/setup-project.sh and
+#      scripts/install-tooling.sh.
 #
 # Several hooks WRITE INTO $HOME/.claude (logs, cache, debug CSV) and the
 # installers SYMLINK INTO IT. Every subcommand here therefore runs under a
@@ -215,15 +216,81 @@ cmd_hook() {
 }
 
 # ---------------------------------------------------------------------------
+# run_logged <log> <command...> — run a command with its output captured.
+# A failure prints the log: the sandbox holding it is deleted on exit, and a
+# CI run has nowhere else to read it.
+run_logged() {
+  local log="$1"
+  shift
+  "$@" > "$log" 2>&1 && return 0
+  printf '  ---- %s\n' "$*"
+  sed 's/^/  | /' "$log"
+  return 1
+}
+
+# setup_project <dir> <args...> — the project installer, run from <dir>.
+setup_project() {
+  ( cd "$1" && shift && bash "$REPO_ROOT/scripts/setup-project.sh" "$@" )
+}
+
+# is_empty_dir <dir>
+is_empty_dir() { [ -z "$(ls -A "$1")" ]; }
+
+# project_scenario <template> <mcp|no-mcp> — a real install into a fresh
+# project, --check straight after it, then --dry-run into a second, empty one.
+# Whether the template has an MCP config is stated by the caller, not read off
+# mcp-templates/: a template that loses its MCP config should fail here.
+project_scenario() {
+  local template="$1" mcp="$2"
+  local proj="$SANDBOX/project-$template" dry="$SANDBOX/dry-run-$template"
+  if [ "$mcp" = "mcp" ]; then
+    head_ "setup-project.sh $template (has an MCP config)"
+  else
+    head_ "setup-project.sh $template (has no MCP config)"
+  fi
+  mkdir -p "$proj" "$dry"
+
+  run_logged "$SANDBOX/$template.log" setup_project "$proj" "$template" \
+    && ok "setup-project.sh $template" \
+    || bad "setup-project.sh $template failed"
+  local link
+  for link in agents skills rules; do
+    [ -L "$proj/.claude/$link" ] && [ -d "$proj/.claude/$link" ] \
+      && ok "project .claude/$link -> repo (symlink)" \
+      || bad "project .claude/$link missing or broken"
+  done
+  python3 -m json.tool "$proj/.claude/settings.local.json" > /dev/null 2>&1 \
+    && ok "merged settings.local.json is valid JSON" \
+    || bad "settings.local.json missing or INVALID JSON"
+  if [ "$mcp" = "mcp" ]; then
+    python3 -m json.tool "$proj/.mcp.json" > /dev/null 2>&1 \
+      && ok "merged .mcp.json is valid JSON" \
+      || bad ".mcp.json missing or INVALID JSON"
+  else
+    [ ! -e "$proj/.mcp.json" ] \
+      && ok "no .mcp.json for a template without an MCP config" \
+      || bad ".mcp.json written for a template without an MCP config"
+  fi
+
+  run_logged "$SANDBOX/$template-check.log" setup_project "$proj" --check "$template" \
+    && ok "--check $template passes straight after the install" \
+    || bad "--check $template reports drift straight after the install"
+
+  run_logged "$SANDBOX/$template-dry-run.log" setup_project "$dry" --dry-run "$template" \
+    && ok "--dry-run $template exited 0" \
+    || bad "--dry-run $template failed"
+  is_empty_dir "$dry" \
+    && ok "--dry-run $template wrote no files" \
+    || bad "--dry-run $template wrote: $(ls -A "$dry" | tr '\n' ' ')"
+}
+
 cmd_install() {
   make_sandbox
   head_ "setup-global.sh (sandboxed HOME)"
   # Tilde expansion follows $HOME, so the whole installer lands in the sandbox.
-  if bash "$REPO_ROOT/scripts/setup-global.sh" > "$SANDBOX/global.log" 2>&1; then
-    ok "setup-global.sh exited 0"
-  else
-    bad "setup-global.sh failed — see $SANDBOX/global.log"
-  fi
+  run_logged "$SANDBOX/global.log" bash "$REPO_ROOT/scripts/setup-global.sh" \
+    && ok "setup-global.sh exited 0" \
+    || bad "setup-global.sh failed"
   for link in agents skills rules; do
     [ -L "$SANDBOX/.claude/$link" ] \
       && ok "sandbox .claude/$link -> repo (symlink)" \
@@ -235,21 +302,22 @@ cmd_install() {
     bad "settings.json should be a mirrored real file"
   fi
 
-  head_ "setup-project.sh (throwaway project)"
-  local proj="$SANDBOX/demo-project"
-  mkdir -p "$proj"
-  ( cd "$proj" && git init -q . && bash "$REPO_ROOT/scripts/setup-project.sh" python ) \
-    > "$SANDBOX/project.log" 2>&1 \
-    && ok "setup-project.sh python" \
-    || bad "setup-project.sh failed — see $SANDBOX/project.log"
-  [ -f "$proj/.claude/settings.local.json" ] \
-    && ok "generated .claude/settings.local.json" \
-    || bad "no settings.local.json generated"
-  if [ -f "$proj/.claude/settings.local.json" ]; then
-    python3 -m json.tool "$proj/.claude/settings.local.json" > /dev/null 2>&1 \
-      && ok "merged settings.local.json is valid JSON" \
-      || bad "merged settings.local.json is INVALID JSON"
-  fi
+  # python resolves a shared MCP fragment, django has an MCP config of its
+  # own, and docker has permissions but no MCP template at all.
+  project_scenario python mcp
+  project_scenario django mcp
+  project_scenario docker no-mcp
+
+  head_ "install-tooling.sh --dry-run (throwaway project)"
+  local tooling="$SANDBOX/project-tooling"
+  mkdir -p "$tooling"
+  run_logged "$SANDBOX/tooling.log" \
+    bash "$REPO_ROOT/scripts/install-tooling.sh" --dry-run --target "$tooling" python \
+    && ok "install-tooling.sh --dry-run exited 0" \
+    || bad "install-tooling.sh --dry-run failed"
+  is_empty_dir "$tooling" \
+    && ok "install-tooling.sh --dry-run wrote no files" \
+    || bad "install-tooling.sh --dry-run wrote: $(ls -A "$tooling" | tr '\n' ' ')"
 }
 
 # ---------------------------------------------------------------------------
