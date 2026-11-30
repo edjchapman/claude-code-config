@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.2.0](https://github.com/edjchapman/claude-code-config/compare/2.1.1...2.2.0) (2026-11-30)
+
+
+### Features
+
+* **hooks:** run the dangerous-command guard on skill-injected commands ([#220](https://github.com/edjchapman/claude-code-config/issues/220)) ([53ea32a](https://github.com/edjchapman/claude-code-config/commit/53ea32a7784523cbab14bd127cd2aa0fe0845cc0))
+
+
+### Bug Fixes
+
+* **hooks:** block root, system-dir and home deletes however the argument ends ([#236](https://github.com/edjchapman/claude-code-config/issues/236)) ([ae72d9c](https://github.com/edjchapman/claude-code-config/commit/ae72d9c419c0c35e426ef38debb323943b9731c2))
+
 ## [2.1.1](https://github.com/edjchapman/claude-code-config/compare/2.1.0...2.1.1) (2026-11-30)
 
 
