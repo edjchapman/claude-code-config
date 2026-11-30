@@ -4,6 +4,10 @@
 
 -
 
+Closes #N
+
+<!-- Delete the line above when this pull request resolves no issue. The keyword closes the issue on merge, so name only an issue this change fully resolves, never one it only mentions or partly addresses (write "Part of #N" for those). -->
+
 ## Test plan
 
 <!-- Checkbox list — what you ran locally + what you expect CI to verify. Smoke tests for post-merge behavior also go here. -->
