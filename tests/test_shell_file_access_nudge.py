@@ -7,6 +7,7 @@ import unittest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 HOOK = REPO_ROOT / "scripts" / "hooks" / "shell-file-access-nudge.sh"
+HOOKS_JSON = REPO_ROOT / "hooks" / "hooks.json"
 
 
 def run_hook(command, tool_name=None):
@@ -24,8 +25,8 @@ def run_hook(command, tool_name=None):
 
 
 class TestNudges(unittest.TestCase):
-    def assert_nudged(self, command, expected):
-        code, out = run_hook(command)
+    def assert_nudged(self, command, expected, tool_name=None):
+        code, out = run_hook(command, tool_name)
         self.assertEqual(code, 0, command)
         self.assertTrue(out, f"expected a nudge for: {command!r}")
         output = json.loads(out)["hookSpecificOutput"]
@@ -50,6 +51,19 @@ class TestNudges(unittest.TestCase):
         self.assert_nudged("sed -i '' s/a/b/ foo.py", "Edit/Write")
         self.assert_nudged("perl -pi -e 's/a/b/' foo.py", "Edit/Write")
 
+    def test_bash_compound_tail(self):
+        self.assert_nudged("cd logs && tail -5 app.log", "Use Read", tool_name="Bash")
+
+    def test_monitor_write(self):
+        # Only the read nudge is wrong for a watch: a Monitor command that
+        # writes a repo file skips rules and format hooks like any other.
+        self.assert_nudged("make watch | tee docs/out.md", "Edit/Write", tool_name="Monitor")
+        self.assert_nudged(
+            "while true; do sed -i '' s/a/b/ notes.md; sleep 5; done",
+            "Edit/Write",
+            tool_name="Monitor",
+        )
+
 
 class TestStaysQuiet(unittest.TestCase):
     def assert_quiet(self, command, tool_name=None):
@@ -60,10 +74,6 @@ class TestStaysQuiet(unittest.TestCase):
     def test_monitor_watch(self):
         # Read cannot stream, so a Monitor watch gets no "Use Read" nudge.
         self.assert_quiet("cd logs && tail -f app.log", tool_name="Monitor")
-
-    def test_bash_compound_tail_still_nudged(self):
-        code, out = run_hook("cd logs && tail -5 app.log", tool_name="Bash")
-        self.assertIn("Use Read", out)
 
     def test_simple_reads_load_rules(self):
         for command in ("cat a.txt", "head -2 a.txt", "sed -n 1,2p a.txt", "grep x a.txt"):
@@ -84,6 +94,21 @@ class TestStaysQuiet(unittest.TestCase):
     def test_unparseable_payload_fails_open(self):
         proc = subprocess.run([str(HOOK)], input="not json", capture_output=True, text=True)
         self.assertEqual((proc.returncode, proc.stdout), (0, ""))
+
+
+class TestBinding(unittest.TestCase):
+    def test_matcher_names_monitor(self):
+        # A plain `Bash` matcher also fires on Monitor commands but reports
+        # them as Bash, so the script's Monitor branch would never run and
+        # every payload-level test above would still pass.
+        groups = json.loads(HOOKS_JSON.read_text())["hooks"]["PreToolUse"]
+        matchers = [
+            group.get("matcher", "")
+            for group in groups
+            if any(HOOK.name in hook.get("command", "") for hook in group["hooks"])
+        ]
+        self.assertEqual(len(matchers), 1, matchers)
+        self.assertEqual(set(matchers[0].split("|")), {"Bash", "Monitor"})
 
 
 if __name__ == "__main__":
