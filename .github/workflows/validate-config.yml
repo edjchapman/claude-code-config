@@ -259,6 +259,14 @@ jobs:
         # Use the official download script to fetch a pinned actionlint
         # binary — avoids the Go-build path that breaks in some
         # environments (see .pre-commit-config.yaml comment).
+        # Two pins that move together: the script is fetched at the
+        # release's commit SHA (a tag can be re-pointed, and `main` runs
+        # whatever was pushed last), and the version argument selects that
+        # release's binary (omitted, the script takes the latest).
+        # Dependabot tracks neither, so bump both by hand.
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA: 914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
         run: |
-          bash <(curl -sSf https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          bash <(curl -sSf "https://raw.githubusercontent.com/rhysd/actionlint/${ACTIONLINT_SHA}/scripts/download-actionlint.bash") "${ACTIONLINT_VERSION}"
           ./actionlint -color
