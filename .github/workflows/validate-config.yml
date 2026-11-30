@@ -255,3 +255,21 @@ jobs:
         run: |
           bash <(curl -sSf "https://raw.githubusercontent.com/rhysd/actionlint/${ACTIONLINT_SHA}/scripts/download-actionlint.bash") "${ACTIONLINT_VERSION}"
           ./actionlint -color
+
+  installer-smoke:
+    name: Smoke-test the installers in a sandbox
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.11"
+
+      - name: Run the sandboxed installer driver
+        # The driver runs the global, project and tooling installers under a
+        # throwaway HOME and exits non-zero when any assertion fails. Only
+        # its `install` subcommand runs here: `hooks` fires real hooks and
+        # has not been made clean on a runner.
+        run: bash .claude/skills/ccc-run/drive.sh install

@@ -9,7 +9,7 @@ This repo has **no server, no GUI, and no build step**. Its "running app" is thr
 
 1. **The hook scripts** in `scripts/hooks/` — the harness executes these at runtime with a JSON payload on **stdin**; exit `0` = allow, exit `2` = block, and the block reason must go to **stderr**.
 2. **The generator CLI**, `scripts/generate.py`, which owns the generated regions in `README.md`, `docs/architecture.md`, and `settings.json`.
-3. **The installers**, `scripts/setup-global.sh` and `scripts/setup-project.sh`.
+3. **The installers**, `scripts/setup-global.sh`, `scripts/setup-project.sh` and `scripts/install-tooling.sh`.
 
 All three are driven by one script: **`.claude/skills/ccc-run/drive.sh`**.
 
@@ -36,15 +36,17 @@ The driver runs everything under a **throwaway `HOME`**, because four hooks writ
 ```bash
 bash .claude/skills/ccc-run/drive.sh check     # the 3 validation gates
 bash .claude/skills/ccc-run/drive.sh hooks     # fire all 10 hooks, assert exits + side effects
-bash .claude/skills/ccc-run/drive.sh install   # sandboxed setup-global.sh + setup-project.sh
+bash .claude/skills/ccc-run/drive.sh install   # sandboxed installers (also a CI job)
 bash .claude/skills/ccc-run/drive.sh all       # all of the above
 ```
+
+`install` runs the global installer, then the project installer for three templates (`python` and `django` have an MCP config, `docker` has none): a real run, `--check` straight after it, and `--dry-run` into an empty directory that must stay empty. It ends with `install-tooling.sh --dry-run`.
 
 A clean `all` run reports:
 
 ```
 == Summary
-  pass=32 fail=0 skip=1
+  pass=58 fail=0 skip=1
 ```
 
 The one skip is `notify-attention.sh` (fires a real desktop banner). Opt in with `DRIVE_NOTIFY=1`. Add `DRIVE_KEEP=1` to keep the sandbox directory and inspect what the hooks wrote.
