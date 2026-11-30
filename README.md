@@ -12,7 +12,7 @@
 
 <!-- prettier-ignore-start -->
 
-`8 specialist agents` · `19 skills` · `14 permission templates` · `7 MCP templates` · `20 lifecycle hooks` · `3 style rules` · `1 output style` · `4 CLI scripts`
+`8 specialist agents` · `19 skills` · `14 permission templates` · `7 MCP templates` · `21 lifecycle hooks` · `3 style rules` · `1 output style` · `4 CLI scripts`
 
 <!-- prettier-ignore-end -->
 <!-- END GENERATED: counts -->
@@ -264,32 +264,33 @@ Run automatically at lifecycle events. Defined in `hooks/hooks.json` — the sou
 
 <!-- prettier-ignore-start -->
 
-<summary><strong>20 configured hooks</strong> + opt-in — click to expand</summary>
+<summary><strong>21 configured hooks</strong> + opt-in — click to expand</summary>
 
 **Configured:**
 
-| Hook                         | Script                       | What It Does                                                                                                                          |
-| ---------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `SessionStart`               | `settings-drift-check.sh`    | Warn when ~/.claude/settings.json has drifted from the repo's settings.json                                                           |
-| `SessionStart`               | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
-| `PostToolUse (Write\|Edit)`  | `format-on-edit.sh`          | Auto-format files after Claude edits them (unified Python + JS/TS formatter)                                                          |
-| `PostToolUse`                | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
-| `PostToolUseFailure`         | `log-tool-failure.sh`        | Append failed tool calls to ~/.claude/logs/tool-failures.jsonl for pattern analysis                                                   |
-| `PreToolUse (Bash)`          | `dangerous-cmd-check.sh`     | Defense-in-depth: block obviously catastrophic command patterns before they run.                                                      |
-| `PreToolUse (Bash\|Monitor)` | `shell-file-access-nudge.sh` | Nudge Claude back to Read/Edit/Write when a shell command reads or writes files in a way that skips path-scoped rules and edit hooks. |
-| `PreToolUse`                 | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
-| `PreCompact`                 | `pre-compact-state.sh`       | Preserve working state before context compaction                                                                                      |
-| `PostCompact`                | `post-compact-restore.sh`    | Re-inject the pre-compaction state snapshot after context compaction completes                                                        |
-| `Notification`               | `notify-attention.sh`        | Desktop notification when Claude is blocked on you (permission request or idle wait)                                                  |
-| `Notification`               | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
-| `SessionEnd`                 | `session-end.sh`             | Record each session end — always a CSV row, plus a git summary in ./standups/                                                         |
-| `SessionEnd`                 | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
-| `UserPromptSubmit`           | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
-| `PermissionRequest`          | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
-| `Stop`                       | `stop-check.sh`              | Run the project's check command before Claude finishes, and send failures back as a blocked stop.                                     |
-| `Stop`                       | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
-| `StopFailure`                | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
-| `SubagentStop`               | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
+| Hook                          | Script                       | What It Does                                                                                                                          |
+| ----------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `SessionStart`                | `settings-drift-check.sh`    | Warn when ~/.claude/settings.json has drifted from the repo's settings.json                                                           |
+| `SessionStart`                | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
+| `PostToolUse (Write\|Edit)`   | `format-on-edit.sh`          | Auto-format files after Claude edits them (unified Python + JS/TS formatter)                                                          |
+| `PostToolUse`                 | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
+| `PostToolUseFailure`          | `log-tool-failure.sh`        | Append failed tool calls to ~/.claude/logs/tool-failures.jsonl for pattern analysis                                                   |
+| `PreToolUse (Bash)`           | `dangerous-cmd-check.sh`     | Defense-in-depth: block obviously catastrophic command patterns before they run.                                                      |
+| `PreToolUse (Bash\|Monitor)`  | `shell-file-access-nudge.sh` | Nudge Claude back to Read/Edit/Write when a shell command reads or writes files in a way that skips path-scoped rules and edit hooks. |
+| `PreToolUse`                  | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
+| `PreSkillShellCommand (Bash)` | `dangerous-cmd-check.sh`     | Defense-in-depth: block obviously catastrophic command patterns before they run.                                                      |
+| `PreCompact`                  | `pre-compact-state.sh`       | Preserve working state before context compaction                                                                                      |
+| `PostCompact`                 | `post-compact-restore.sh`    | Re-inject the pre-compaction state snapshot after context compaction completes                                                        |
+| `Notification`                | `notify-attention.sh`        | Desktop notification when Claude is blocked on you (permission request or idle wait)                                                  |
+| `Notification`                | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
+| `SessionEnd`                  | `session-end.sh`             | Record each session end — always a CSV row, plus a git summary in ./standups/                                                         |
+| `SessionEnd`                  | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
+| `UserPromptSubmit`            | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
+| `PermissionRequest`           | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
+| `Stop`                        | `stop-check.sh`              | Run the project's check command before Claude finishes, and send failures back as a blocked stop.                                     |
+| `Stop`                        | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
+| `StopFailure`                 | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
+| `SubagentStop`                | `iterm2-status.sh`           | Forward session events to iTerm2's Claude Code status integration.                                                                    |
 
 <!-- prettier-ignore-end -->
 <!-- END GENERATED: hooks -->
@@ -679,7 +680,7 @@ claude-code-config/
     ├── lib/                 # Shared Python helpers (primitives, catalog renderers)
     ├── hooks/               # Hook scripts (annotated with their trigger)
     │   ├── check-duplicates.sh         # pre-commit + CI (not a runtime hook)
-    │   ├── dangerous-cmd-check.sh      # PreToolUse (Bash)
+    │   ├── dangerous-cmd-check.sh      # PreToolUse (Bash), PreSkillShellCommand (Bash)
     │   ├── format-on-edit.sh           # PostToolUse (Write|Edit)
     │   ├── iterm2-status.sh            # SessionStart, PostToolUse, PreToolUse, Notification, SessionEnd, UserPromptSubmit, PermissionRequest, Stop, StopFailure, SubagentStop
     │   ├── log-tool-failure.sh         # PostToolUseFailure
