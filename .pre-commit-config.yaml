@@ -82,10 +82,12 @@ repos:
         files: ^(settings\.json|scripts/check-settings-keys\.py)$
         pass_filenames: false
 
-  # ---- Standing invariants (also run as separate CI jobs) -------------
+  # ---- Standing invariants -------------------------------------------
   # Every checker that used to be pre-push-only runs here too, so
   # CLAUDE.md's validation suite can be three commands rather than seven:
-  # `pre-commit run --all-files` genuinely covers them.
+  # `pre-commit run --all-files` genuinely covers them. CI enforces them
+  # through its `Run the pre-commit gate` job, which runs this file, so
+  # none has a CI job of its own.
   - repo: local
     hooks:
       - id: check-duplicates
@@ -109,9 +111,9 @@ repos:
         files: ^(agents/.*\.md|scripts/check-agent-frontmatter\.py)$
         pass_filenames: false
 
-      # Local-only, with no CI job: it reads this machine's marketplace
-      # clone and skips where there is none. always_run because drift comes
-      # from outside the repo, so no changed file could trigger it.
+      # Effective locally only: it reads this machine's marketplace clone
+      # and skips where there is none, as on a CI runner. always_run because
+      # drift comes from outside the repo, so no changed file could trigger it.
       - id: check-plugin-drift
         name: marketplace clone still at the locked commit
         entry: python3 scripts/check-plugin-drift.py
