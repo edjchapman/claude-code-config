@@ -88,3 +88,34 @@ Only aggregates leave the machine. The branch name and the whole body are built 
 Tool and model names appear in a signal's path, with two exceptions. Every MCP tool is counted in a single `mcp tools` row, because an MCP tool's name says which services you connect Claude Code to. A hook is named by its event and matcher (`PostToolUse:Edit`) without its script, because with every project as evidence a script's name can belong to some other project. Your local report keeps the full names.
 
 The block is read back by later runs, so edit a proposal's title freely but leave the block as it was written.
+
+## Verdicts on merged proposals
+
+A later review checks whether a merged proposal moved the signal it named, and posts the result as one comment on that pull request.
+
+- **When.** A merged proposal is judged once, by the first review whose whole window starts after the day it was merged. With the default 30-day window, that is a review run at least 31 days after the merge. A review waits, without spending the verdict, when its window is not as long as the one the baseline was measured over, or holds fewer than 10 sessions.
+- **How.** The review measures the same signal again and compares it with the recorded baseline. A row that is no longer in a breakdown counts as zero when its figure is a count: a tool nobody was prompted for is not listed.
+- **Once.** The comment is the record that a proposal was judged. Deleting it lets the next review judge the proposal again. The review finds it among a pull request's first 100 comments.
+
+| Verdict          | Rule                                                    | What follows                                               |
+| ---------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
+| **improved**     | The signal is at least 10% lower than the baseline.     | Nothing.                                                   |
+| **no change**    | The signal is within 10% of the baseline.               | Nothing.                                                   |
+| **worse**        | The signal is at least 10% higher than the baseline.    | A proposal to revert the change, ranked first in that run. |
+| **inconclusive** | The two figures cannot be compared, for a reason below. | Nothing. The comment says why.                             |
+
+A comparison is inconclusive when:
+
+- **The model changed.** The daily model differs between the two windows, or its share of calls moved by 20 points or more, which is what a switch part of the way through a window looks like.
+- **The evidence changed** between `this repo` and `all projects`.
+- **A figure cannot be read.** The signal is no longer in the report, or the block was edited into a form the review did not write. Nothing is copied from such a block into the comment.
+
+The figures compared are the raw ones, not rates: a window with twice the sessions can read as worse with nothing else changed. Read a verdict beside the sessions row of the proposal.
+
+A revert is a proposal like any other: it takes one of the run's three places, it waits for the same confirmation, and you merge or close it. It is not opened when the signal already has an open proposal, when the revert does not apply cleanly or fails validation, or when the change was merged by rebase as several commits. Proposals from the upstream watch name no signal and get no verdict.
+
+The comment has the same shape as the body block, between `<!-- usage-review:verdict -->` markers, with rows for the verdict, the signal, the baseline, the figure now and the change between them.
+
+## The reminder
+
+In an opted-in repo, a session-start hook (`usage-review-reminder.sh`) prints one line when the newest report in `~/.claude/usage-review/` is more than 30 days old, or when there is none. It only reminds: it runs nothing, reads no session history and makes no network call. In a repo without a committed marker it prints nothing.

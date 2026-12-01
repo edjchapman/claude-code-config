@@ -8,6 +8,7 @@ Usage:
   proposals.py worktree --report FILE --signal KEY [KEY ...]
   proposals.py check --worktree DIR
   proposals.py body --report FILE --signal KEY [KEY ...]
+  proposals.py verdicts --report FILE --out DIR < merged-prs.json
 
 A usage review opens pull requests only in an opted-in repo: one that commits
 a marker file, .claude/usage-review (ADR-0004). This script reads that marker,
@@ -233,6 +234,14 @@ def block_rows(report: dict, figure: Figure) -> dict[str, str]:
     }
 
 
+def render_block(begin: str, rows: dict[str, str], end: str) -> str:
+    # The blank lines keep the table a table: without them a markdown renderer
+    # may read a marker line as one more row.
+    lines = [begin, "", "| Field | Value |", "| --- | --- |"]
+    lines += [f"| {field} | {value} |" for field, value in rows.items()]
+    return "\n".join([*lines, "", end])
+
+
 def parse_block(body: str) -> dict[str, str] | None:
     """{field: value} from the first proposal block in a pull-request body."""
     if BLOCK_BEGIN not in body or BLOCK_END not in body:
@@ -257,11 +266,8 @@ FOOTER = (
 
 def render_body(report: dict, figure: Figure) -> str:
     """The whole pull-request body. It takes no free text: the title says what changes."""
-    # The blank lines keep the table a table: without them a markdown renderer
-    # may read a marker line as one more row.
-    lines = [BLOCK_BEGIN, "", "| Field | Value |", "| --- | --- |"]
-    lines += [f"| {field} | {value} |" for field, value in block_rows(report, figure).items()]
-    return "\n".join([*lines, "", BLOCK_END, "", FOOTER, ""])
+    block = render_block(BLOCK_BEGIN, block_rows(report, figure), BLOCK_END)
+    return f"{block}\n\n{FOOTER}\n"
 
 
 def comparable(recorded: dict[str, str], current: dict[str, str]) -> bool:
@@ -317,6 +323,240 @@ def proposal_status(report: dict, figure: Figure, records: object) -> tuple[bool
     if figure.value > 0 and figure.value >= REJECTION_LIFTED_AT * baseline:
         return True, f"propose: the rejection in #{number} no longer stands ({compared})"
     return False, f"skip: rejected in #{number} ({compared})"
+
+
+VERDICT_BEGIN = "<!-- usage-review:verdict -->"
+VERDICT_END = "<!-- /usage-review:verdict -->"
+# How far a merged proposal's signal must move from its baseline, either way,
+# to be called better or worse. A starting value (issue #184), to be revisited
+# against the variance real reports show.
+VERDICT_MARGIN_PERCENT = 10
+# How many points the daily model's share of calls may move between the two
+# windows before a change of model counts as confounding the comparison.
+# Also a starting value.
+MODEL_SHARE_SHIFT_POINTS = 20
+# An upstream-watch proposal names no signal, so there is nothing to judge.
+UNJUDGED_LABEL = "upstream-watch"
+
+# What a block written by `render_body` can hold. Anyone who can edit the pull
+# request can edit its body, and a verdict copies from it into a public comment
+# and into the commands the skill runs next, so a value in any other form is
+# treated as unreadable. An `@` is allowed only inside a word, where it is part
+# of a model's name and mentions nobody.
+_WORD = r"[A-Za-z0-9_.:\[\]*-][A-Za-z0-9_.:\[\]*@-]*"
+_SIGNAL_KEY = re.compile(rf"{_WORD}(?: {_WORD})*")
+_FIGURE = re.compile(r"\d{1,15}(?:\.\d{1,6})?")
+_DAILY_MODEL = re.compile(rf"({_WORD}) \((\d{{1,3}})% of calls\)")
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+_COMMIT = re.compile(r"[0-9a-f]{7,64}")
+# A percentile or a maximum of nothing is not zero.
+_STATISTIC = re.compile(r"p\d+|max")
+
+VERDICT_SENTENCES = {
+    "improved": "its signal is at least {margin}% better than the baseline it recorded.",
+    "no change": "its signal is within {margin}% of the baseline it recorded.",
+    "worse": (
+        "its signal is at least {margin}% worse than the baseline it recorded. "
+        "The review proposes reverting the change, where a revert can be built and "
+        "passes the repo's validation."
+    ),
+    "inconclusive": (
+        "its signal could not be compared with the baseline it recorded, for the reason "
+        "above. It will not be judged again."
+    ),
+}
+
+
+def counted_nothing(name: str, level: dict, rest: list[str]) -> bool:
+    """Whether a key missing from `level`, the dict at `name`, is a row that counted nothing.
+
+    A breakdown lists only what happened in the window: a tool nobody was
+    prompted for is absent from `by_tool`, not listed with a count of 0.
+    `rest` is what the path holds after the missing key.
+    """
+    rows = list(level.values())
+    if not rest:
+        # `by_kind` and `by_trigger` hold their counts directly.
+        return name.startswith("by_") and not any(isinstance(row, dict) for row in rows)
+    if len(rest) != 1 or _STATISTIC.fullmatch(rest[0]):
+        return False
+    # The rows of one breakdown share a shape. A level whose entries differ
+    # holds signals, and a name missing from it is a signal no longer measured.
+    return (
+        all(isinstance(row, dict) and rest[0] in row for row in rows)
+        and len({frozenset(row) for row in rows}) <= 1
+    )
+
+
+def value_now(report: dict, path: list[str]) -> int | float:
+    """The figure at `path` in this report, zero when its row counted nothing."""
+    gone = ProposalError(f"no such signal in the report: {PATH_SEPARATOR.join(path)}")
+    if path[0] not in SIGNAL_SECTIONS:
+        raise gone
+    node: object = report
+    for depth, key in enumerate(path):
+        if not isinstance(node, dict):
+            raise gone
+        if key not in node:
+            if depth and counted_nothing(path[depth - 1], node, path[depth + 1 :]):
+                return 0
+            raise gone
+        node = node[key]
+    if isinstance(node, bool) or not isinstance(node, (int, float)):
+        raise gone
+    return node
+
+
+def model_change(recorded: str, current: str) -> str | None:
+    """Why the models of the two windows make their figures incomparable, if they do."""
+    was, now = _DAILY_MODEL.fullmatch(recorded), _DAILY_MODEL.fullmatch(current)
+    if not was or not now:
+        return "the daily models of the two windows cannot be compared"
+    if was[1] != now[1]:
+        return f"the daily model changed from {was[1]} to {now[1]}"
+    if abs(int(was[2]) - int(now[2])) >= MODEL_SHARE_SHIFT_POINTS:
+        # The same model leads both windows, but a second one came into or
+        # went out of use: a switch part of the way through a window.
+        return f"the share of calls made by {now[1]} changed from {was[2]}% to {now[2]}%"
+    return None
+
+
+def judge(report: dict, record: dict) -> dict:
+    """One merged proposal's entry in a run's verdicts: a verdict and its comment, or
+    the reason there is none this run.
+
+    A proposal is judged once, by the first review whose whole window falls
+    after the merge, and the comment is the record that it was: there is no
+    ledger (ADR-0004).
+    """
+    number = record.get("number")
+    entry: dict = {"number": number, "verdict": None}
+
+    def listed(key: str) -> list[dict]:
+        return [item for item in record.get(key) or [] if isinstance(item, dict)]
+
+    def unjudged(note: str) -> dict:
+        return {**entry, "note": note}
+
+    if any(label.get("name") == UNJUDGED_LABEL for label in listed("labels")):
+        return unjudged("no verdict: an upstream-watch proposal names no signal")
+    merged = str(record.get("mergedAt") or "")[:10]
+    recorded = parse_block(str(record.get("body") or "")) or {}
+    path = recorded.get("Signal", "").split(PATH_SEPARATOR)
+    if (
+        type(number) is not int
+        or not _DAY.fullmatch(merged)
+        or path[0] not in SIGNAL_SECTIONS
+        or not all(_SIGNAL_KEY.fullmatch(key) for key in path)
+    ):
+        return unjudged("no verdict: not a merged proposal with a usage-review block")
+    # A verdict opens its comment. A comment that only quotes one is not one.
+    if any(
+        str(comment.get("body") or "").lstrip().startswith(VERDICT_BEGIN)
+        for comment in listed("comments")
+    ):
+        return unjudged("already judged")
+
+    # None of the next three is a verdict of `inconclusive`: that would spend
+    # the one judgement on a run that could not have made it.
+    window = report["window"]
+    days = _WINDOW_DAYS.findall(recorded.get("Window", ""))
+    if days != [str(window["days"])]:
+        covered = " or ".join(days) or "an unstated number of"
+        return unjudged(
+            f"not judged: its baseline covers {covered} days "
+            f"and this window covers {window['days']}"
+        )
+    if window["from"] <= merged:
+        return unjudged(f"not due: merged on {merged}, and this window starts on {window['from']}")
+    bar = report.get("evidence_bar_sessions", 0)
+    if report["sessions"] < bar:
+        return unjudged(
+            f"not judged: this window holds {report['sessions']} sessions, "
+            f"under the evidence bar of {bar}"
+        )
+
+    evidence = report.get("evidence", "all projects")
+    was_evidence = recorded.get("Evidence")
+    model = daily_model(report)
+    text = recorded.get("Baseline", "")
+    baseline = (float(text) if "." in text else int(text)) if _FIGURE.fullmatch(text) else None
+    try:
+        now = value_now(report, path)
+    except ProposalError:
+        now = None
+
+    if was_evidence not in ("this repo", "all projects"):
+        reason = "the recorded evidence cannot be read"
+    elif was_evidence != evidence:
+        reason = f"the evidence changed from {was_evidence} to {evidence}"
+    elif baseline is None:
+        reason = "the recorded baseline cannot be read"
+    elif now is None:
+        reason = "the signal is no longer in the report"
+    else:
+        reason = model_change(recorded.get("Daily model", ""), model)
+
+    change = "n/a"
+    if reason or baseline is None or now is None:
+        verdict = "inconclusive"
+    else:
+        # Multiplied out, not divided: 110 against a baseline of 100 is exactly 10% worse.
+        if now > baseline and now * 100 >= baseline * (100 + VERDICT_MARGIN_PERCENT):
+            verdict = "worse"
+        elif now < baseline and now * 100 <= baseline * (100 - VERDICT_MARGIN_PERCENT):
+            verdict = "improved"
+        else:
+            verdict = "no change"
+        if baseline > 0:
+            # Cut short, not rounded: 9.5% must not read as the 10% the verdict did not find.
+            change = f"{int(100 * (now - baseline) / baseline):+d}%"
+
+    rows = {
+        "Verdict": verdict,
+        "Signal": PATH_SEPARATOR.join(path),
+        "Baseline": "unreadable" if baseline is None else str(baseline),
+        "Now": "n/a" if now is None else str(now),
+        "Change": change,
+        "Window": f"{window['from']} until {window['until']} ({window['days']} days)",
+        "Evidence": evidence,
+        "Daily model": model,
+        **({"Reason": reason} if reason else {}),
+    }
+    sentence = VERDICT_SENTENCES[verdict].format(margin=VERDICT_MARGIN_PERCENT)
+    commit = (record.get("mergeCommit") or {}).get("oid")
+    return {
+        **entry,
+        "verdict": verdict,
+        "signal": path,
+        "merge_commit": commit if isinstance(commit, str) and _COMMIT.fullmatch(commit) else None,
+        "comment": (
+            f"{render_block(VERDICT_BEGIN, rows, VERDICT_END)}\n\n"
+            f"A usage review judged this merged proposal: {sentence}\n"
+        ),
+    }
+
+
+def write_verdicts(report: dict, records: object, out: Path) -> list[dict]:
+    """Judge every merged proposal; each verdict's comment goes to a file under `out`."""
+    if not isinstance(records, list) or not all(isinstance(record, dict) for record in records):
+        raise ProposalError(
+            "stdin is not the list `gh pr list --state merged --json "
+            "number,mergedAt,body,comments,labels,mergeCommit` prints"
+        )
+    # A comment left by a run that stopped early must not be posted by this one.
+    for stale in out.glob("verdict-*.md"):
+        stale.unlink()
+    entries = []
+    for record in sorted(records, key=lambda record: record.get("number", 0)):
+        entry = judge(report, record)
+        comment = entry.pop("comment", None)
+        if comment:
+            out.mkdir(parents=True, exist_ok=True)
+            entry["comment_file"] = str(out / f"verdict-{entry['number']}.md")
+            Path(entry["comment_file"]).write_text(comment)
+        entries.append(entry)
+    return entries
 
 
 def default_branch(root: Path) -> str:
@@ -406,6 +646,12 @@ def main(argv: list[str]) -> int:
             sub.add_argument("--signal", nargs="+", required=True, metavar="KEY")
         return sub
 
+    def stdin_json() -> object:
+        try:
+            return json.load(sys.stdin)
+        except ValueError:
+            return None
+
     command("marker", "print the repo's opt-in")
     target = command("target", "check that a file may be changed by a proposal pull request")
     target.add_argument("path", type=Path)
@@ -414,6 +660,9 @@ def main(argv: list[str]) -> int:
     check = command("check", "check the commits on a proposal's worktree, before a push")
     check.add_argument("--worktree", type=Path, required=True)
     command("body", "print a proposal's pull-request body", signal=True)
+    verdicts = command("verdicts", "judge the merged proposals on stdin against their baselines")
+    verdicts.add_argument("--report", type=Path, required=True)
+    verdicts.add_argument("--out", type=Path, required=True, help="directory for the comments")
     args = parser.parse_args(argv)
 
     try:
@@ -428,6 +677,9 @@ def main(argv: list[str]) -> int:
         elif args.command == "check":
             branch, changed = committed_paths(marker, args.worktree)
             print("\n".join([f"branch: {branch}", *changed]))
+        elif args.command == "verdicts":
+            report = load_report(args.report, marker)
+            print(json.dumps(write_verdicts(report, stdin_json(), args.out), indent=2))
         else:
             report = load_report(args.report, marker)
             figure = find_figure(report, args.signal)
@@ -437,11 +689,7 @@ def main(argv: list[str]) -> int:
                 branch = branch_name(report, figure)
                 print(f"{add_worktree(marker.root, branch)}\n{branch}")
             else:
-                try:
-                    records = json.load(sys.stdin)
-                except ValueError:
-                    records = None
-                proposable, reason = proposal_status(report, figure, records)
+                proposable, reason = proposal_status(report, figure, stdin_json())
                 print(reason)
                 return 0 if proposable else 1
         return 0

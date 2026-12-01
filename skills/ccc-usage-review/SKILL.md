@@ -27,7 +27,7 @@ When the marker's `evidence` is `this-repo`, add `--repo "<root>"` to every `sig
 
 ## Pull-request mode
 
-Only in an opted-in repo, and only steps 7 to 11. `proposals.py` decides what may be published and builds it; a refusal from it is final for this run, so record its reason and move on.
+Only in an opted-in repo, and only steps 7 to 12. `proposals.py` decides what may be published and builds it; a refusal from it is final for this run, so record its reason and move on.
 
 These rules hold whatever the marker says:
 
@@ -39,6 +39,7 @@ These rules hold whatever the marker says:
 - **The clone keeps its branch.** All branch work happens in the worktree that `proposals.py worktree` creates, because in a global install `~/.claude` points at this clone and switching its branch changes the live config.
 - **Never merge** a proposal and never turn on auto-merge. The repo's owner merges or closes it.
 - **A rejection stands.** A closed, unmerged proposal is not made again unless its signal is at least 20% worse than the baseline that pull request recorded.
+- **A merged proposal is judged once**, by the first run whose whole window falls after the merge. The verdict is a comment on that pull request, built by `proposals.py` from the signal figures. Only `worse` leads anywhere: to a revert proposal, which the owner merges or closes like any other.
 - **Off-limits:** the marker, this skill, and every path the marker lists.
 
 ## Steps
@@ -57,29 +58,33 @@ These rules hold whatever the marker says:
 
 5. **Write the report** to `~/.claude/usage-review/<today's date, YYYY-MM-DD>.md`, in the shape below. A second run on the same day replaces the file.
 
-6. **Reply** with the ranked proposals and the report's path. This is the last step, except in pull-request mode: there, hold the reply until step 11 is done and add the pull requests to it.
+6. **Reply** with the ranked proposals and the report's path. This is the last step, except in pull-request mode: there, hold the reply until step 12 is done and add the verdicts and pull requests to it.
 
-7. **Write the public report.** (Steps 7 to 11 are pull-request mode only.) Run `python3 "${CLAUDE_SKILL_DIR}/signals.py" measure --public --format json $ARGUMENTS > ~/.claude/usage-review/public-report.json`. It holds the figures of step 1 in the form that may be published: every MCP tool is counted in one `mcp tools` row, and a hook is named by its event and matcher without its script, since those names can say which services the user connects or name another project's files. `proposals.py` accepts no other report. From here on a proposal's signal is the path of keys to one number in that file, each key passed as one quoted argument: `--signal efficiency tool_failures by_tool "mcp tools" failed`.
+7. **Write the public report.** (Steps 7 to 12 are pull-request mode only.) Run `gh repo view --json nameWithOwner --jq .nameWithOwner` once: that is the repo this run reads and writes pull requests in, written `<repo>` below. Then run `python3 "${CLAUDE_SKILL_DIR}/signals.py" measure --public --format json $ARGUMENTS > ~/.claude/usage-review/public-report.json`. It holds the figures of step 1 in the form that may be published: every MCP tool is counted in one `mcp tools` row, and a hook is named by its event and matcher without its script, since those names can say which services the user connects or name another project's files. `proposals.py` accepts no other report. From here on a proposal's signal is the path of keys to one number in that file, each key passed as one quoted argument: `--signal efficiency tool_failures by_tool "mcp tools" failed`.
 
-8. **Select up to three proposals**, taking them in rank order and stopping at three. Run `gh repo view --json nameWithOwner --jq .nameWithOwner` once: that is the repo the pull requests open in, written `<repo>` below. A proposal is selected when all of these hold:
+8. **Judge the merged proposals.** Run `gh pr list --repo "<repo>" --label proposal --label usage-review --state merged --limit 1000 --json number,mergedAt,body,comments,labels,mergeCommit | python3 "${CLAUDE_SKILL_DIR}/proposals.py" verdicts --report ~/.claude/usage-review/public-report.json --out ~/.claude/usage-review/verdicts`. It prints one entry per merged proposal. An entry with a `verdict` (`improved`, `no change`, `worse` or `inconclusive`) has a `comment_file`, the comment to post in step 12; an entry without one carries a `note` saying why it is not judged this run. Post nothing yet.
+
+   Each `worse` verdict becomes a **revert proposal**, ranked ahead of every other proposal in this run: its change is the revert of that entry's `merge_commit`, and its signal is that entry's `signal`. It takes one of the three places like any other proposal. A signal gets one proposal per run: when two `worse` verdicts name the same signal, only the later-merged change gets a revert proposal, and a signal with a revert proposal takes no other proposal. An entry whose `merge_commit` is null gets no revert proposal.
+
+9. **Select up to three proposals**, taking them in rank order and stopping at three. A proposal is selected when all of these hold:
 
    - **Its signal is a number in the public report.** Corrections are not measured by the script, so a proposal resting on them stays in the report.
-   - **Its file may be changed:** `python3 "${CLAUDE_SKILL_DIR}/proposals.py" target "<the file the change edits>"` exits 0 and prints the path to edit, relative to the repo. It refuses a file that is untracked, that resolves through a symlink to outside the repo, or that is off-limits.
+   - **Its file may be changed:** `python3 "${CLAUDE_SKILL_DIR}/proposals.py" target "<the file the change edits>"` exits 0 and prints the path to edit, relative to the repo. It refuses a file that is untracked, that resolves through a symlink to outside the repo, or that is off-limits. A revert proposal skips this test, because `check` in step 10 covers every file its commit touches.
    - **It is not already decided:** `gh pr list --repo "<repo>" --label proposal --label usage-review --state all --limit 1000 --json number,state,mergedAt,body | python3 "${CLAUDE_SKILL_DIR}/proposals.py" status --report ~/.claude/usage-review/public-report.json --signal <path>` exits 0. It refuses a signal with an open proposal, a standing rejection, or too few sessions.
 
-9. **Build each selected change in its own worktree.** The worktree is outside the session's working directory, so name it in every command (`git -C "<worktree>" …`, or `cd "<worktree>" && …` in the same command); a bare `git` or `gh` acts on the clone.
+10. **Build each selected change in its own worktree.** The worktree is outside the session's working directory, so name it in every command (`git -C "<worktree>" …`, or `cd "<worktree>" && …` in the same command); a bare `git` or `gh` acts on the clone.
 
-   - Run `python3 "${CLAUDE_SKILL_DIR}/proposals.py" worktree --report ~/.claude/usage-review/public-report.json --signal <path>`. It prints two lines: the new worktree's path, then its new branch.
-   - Make the one change in the worktree, at the path step 8 printed.
-   - Run every `validation` command as `cd "<worktree>" && <command>`; each must exit 0. Fix a failure only inside the proposal's own change (regenerating a derived file counts).
-   - Commit everything: `git -C "<worktree>" add -A`, then `git -C "<worktree>" commit -m "<title>"`. The title follows the repo's commit convention and is the whole message.
-   - Run `python3 "${CLAUDE_SKILL_DIR}/proposals.py" check --worktree "<worktree>"`. It lists the branch and every path its commits change, and refuses the change if one is off-limits or anything is left uncommitted.
+    - Run `python3 "${CLAUDE_SKILL_DIR}/proposals.py" worktree --report ~/.claude/usage-review/public-report.json --signal <path>`. It prints two lines: the new worktree's path, then its new branch.
+    - Make the one change in the worktree, at the path step 9 printed. For a revert proposal, run `git -C "<worktree>" revert --no-commit <merge_commit>` instead, adding `-m 1` when git says the commit is a merge. A revert that does not apply cleanly is not opened: run `git -C "<worktree>" revert --abort` and discard it as below. Nor is one whose pull request was merged by rebase as several commits, because `merge_commit` is only the last of them.
+    - Run every `validation` command as `cd "<worktree>" && <command>`; each must exit 0. Fix a failure only inside the proposal's own change (regenerating a derived file counts).
+    - Commit everything: `git -C "<worktree>" add -A`, then `git -C "<worktree>" commit -m "<title>"`. The title follows the repo's commit convention and is the whole message.
+    - Run `python3 "${CLAUDE_SKILL_DIR}/proposals.py" check --worktree "<worktree>"`. It lists the branch and every path its commits change, and refuses the change if one is off-limits or anything is left uncommitted.
 
-   A change that cannot pass validation within its own scope is **failed validation**; one that `check` refuses is not opened either. Discard it with `git worktree remove --force "<worktree>"` and `git branch -D "<branch>"`, and leave the proposal in the report.
+    A change that cannot pass validation within its own scope is **failed validation**; one that `check` refuses is not opened either. Discard it with `git worktree remove --force "<worktree>"` and `git branch -D "<branch>"`, and leave the proposal in the report.
 
-10. **Confirm once.** Show `<repo>`, the marker's `evidence`, every pull request about to open — its title, the paths `check` listed, its signal and baseline — and every proposal that will not open, with the reason. Ask one question: open these in `<repo>`? Push only what the user approves, and discard the rest as in step 9.
+11. **Confirm once.** Show `<repo>`, the marker's `evidence`, every verdict about to be posted with the pull request it goes on, every pull request about to open — its title, the paths `check` listed, its signal and baseline — and every proposal that will not open, with the reason. Ask one question: post and open these in `<repo>`? Publish only what the user approves, and discard a declined change as in step 10.
 
-11. **Open each approved pull request:**
+12. **Post each approved verdict**, with `gh pr comment <number> --repo "<repo>" --body-file <comment_file>`. A verdict left unposted is judged again by the next run. Then **open each approved pull request:**
 
     ```bash
     python3 "${CLAUDE_SKILL_DIR}/proposals.py" check --worktree "<worktree>" \
@@ -88,7 +93,7 @@ These rules hold whatever the marker says:
       && gh pr create --repo "<repo>" --head "<branch>" --title "<title>" --body-file ~/.claude/usage-review/body.md --label proposal --label usage-review
     ```
 
-    If a label is missing, create it with `gh label create` and retry. If the second `check` or the push is refused, report its output and stop; never bypass a hook. Then run `git worktree remove "<worktree>"`, which leaves the branch for the pull request. When every pull request is open, delete `public-report.json` and `body.md`, and add the two sections below to the report.
+    If a label is missing, create it with `gh label create` and retry. If the second `check` or the push is refused, report its output and stop; never bypass a hook. Then run `git worktree remove "<worktree>"`, which leaves the branch for the pull request. When every pull request is open, delete `public-report.json`, `body.md` and the `verdicts` directory, and add the three sections below to the report.
 
 ## Signals
 
@@ -133,9 +138,13 @@ These rules hold whatever the marker says:
 - <pattern> — <signal>, <baseline>, <n> sessions (<below the evidence bar | unconfirmed in the docs>)
 ```
 
-In pull-request mode the report ends with two more sections:
+In pull-request mode the report ends with three more sections:
 
 ```markdown
+## Verdicts
+
+- #<number> — <verdict> (<signal path>, baseline <figure>, now <figure>)
+
 ## Pull requests opened
 
 - <title> — <URL> (<signal path>, baseline <figure>)
