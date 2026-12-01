@@ -198,7 +198,7 @@ Invoke with `/<name>`. Custom commands were merged into skills upstream, so thes
 | `/ccc-refinement`    | Prepare technical analysis for backlog refinement meetings.                                                                                                                                                                           | you only                   |
 | `/ccc-standup`       | Summarize recent work across Git, GitHub, and Jira into a standup document. Use when asked what you worked on recently.                                                                                                               | you, Claude, or a schedule |
 | `/ccc-status`        | Capture a quick status update and append it to today's daily log.                                                                                                                                                                     | you only                   |
-| `/ccc-usage-review`  | Measure your Claude Code session history for where your config costs output quality or efficiency, and write a local report of ranked proposals.                                                                                      | you only                   |
+| `/ccc-usage-review`  | Measure your Claude Code session history for where your config costs output quality or efficiency, and write a local report of ranked proposals. In a repo that has opted in, open the best of them as pull requests.                 | you only                   |
 
 <!-- prettier-ignore-end -->
 <!-- END GENERATED: workflow-skills -->
@@ -499,6 +499,7 @@ Opt in via local/per-project settings once you've confirmed the boundary is acce
 | Capture a follow-up for later   | `/ccc-later`                      | Files a backlog item under Learn/Do/Research/Read          |
 | Log a quick status update       | `/ccc-status`                     | Appends the note to today's daily log                      |
 | Find what my config costs me    | `/ccc-usage-review`               | Measures 30 days of sessions, ranks proposed changes       |
+| Get those changes as PRs        | `.claude/usage-review` marker     | Opts a repo in to PRs ([how](docs/usage-review.md))        |
 | Style an MkDocs site            | `/ccc-mkdocs-style`               | Installs the shared Ink & Indigo Material layer            |
 | Install this config in a repo   | `ccc-project-setup` (auto)        | Setup scripts, tooling vendoring, new-repo runbook         |
 | Design or review a REST API     | `ccc-api-design` (auto)           | Endpoint, serializer, pagination, error-format conventions |

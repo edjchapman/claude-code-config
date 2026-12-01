@@ -24,6 +24,8 @@ uv.lock
 !.claude/skills/
 # The stop-check opt-in (scripts/hooks/stop-check.sh) is project policy, so it is committed.
 !.claude/stop-check
+# The usage-review opt-in (docs/usage-review.md) counts only when committed.
+!.claude/usage-review
 
 # Session-end log hook output (local artifact, written by hooks)
 /standups/

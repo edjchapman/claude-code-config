@@ -1,0 +1,17 @@
+{
+  "evidence": "all-projects",
+  "validation": [
+    "pre-commit run --all-files",
+    "python3 scripts/generate.py --check",
+    "python3 -m unittest discover -s tests"
+  ],
+  "off_limits": [
+    ".github/workflows/",
+    ".pre-commit-config.yaml",
+    "scripts/generate.py",
+    "scripts/check-*.py",
+    "scripts/lib/",
+    "scripts/hooks/check-duplicates.sh",
+    "tests/test_usage_review_*.py"
+  ]
+}
