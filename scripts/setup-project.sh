@@ -89,6 +89,23 @@ check_python() {
   fi
 }
 
+# mcp_types_for <type>... — sets MCP_TYPES to "base" plus each requested type
+# that has an MCP template, and HAS_MCP to whether any of them did.
+# Permission templates and MCP templates are separate sets (`docker` has
+# permissions but no MCP template), and merge-mcp.py fails on a type with no
+# template, so every mode that merges MCP config filters through here.
+mcp_types_for() {
+  MCP_TYPES=("base")
+  HAS_MCP=false
+  local requested
+  for requested in "$@"; do
+    if [ -f "$MCP_TEMPLATES_PATH/$requested.json" ]; then
+      MCP_TYPES+=("$requested")
+      HAS_MCP=true
+    fi
+  done
+}
+
 # Each template with the `_description` it carries, read off disk: a list
 # written out by hand here fell seven templates behind the directory.
 # Without python3 the names still print, so --help never fails.
@@ -320,17 +337,9 @@ if [ "$1" = "--check" ] || [ "$1" = "-c" ]; then
   if [ -d "$MCP_TEMPLATES_PATH" ]; then
     echo ""
     if [ -f .mcp.json ]; then
-      # Mirror the generation filter: only types that actually have MCP
-      # templates (permission templates and MCP templates are separate sets —
-      # e.g. `docker` has permissions but no MCP template). Without the filter,
-      # merge-mcp.py fails on the missing template and `set -e` kills check
-      # mode with a bare exit 1 before any verdict prints.
-      MCP_TYPES=("base")
-      for type in "$@"; do
-        if [ -f "$MCP_TEMPLATES_PATH/$type.json" ]; then
-          MCP_TYPES+=("$type")
-        fi
-      done
+      # Unfiltered, merge-mcp.py fails on a type with no MCP template and
+      # `set -e` kills check mode with a bare exit 1 before any verdict prints.
+      mcp_types_for "$@"
       if MCP_EXPECTED=$(python3 "$SCRIPT_DIR/merge-mcp.py" "$MCP_TEMPLATES_PATH" "${MCP_TYPES[@]}" 2> /dev/null); then
         MCP_CURRENT=$(cat .mcp.json)
         if [ "$MCP_EXPECTED" = "$MCP_CURRENT" ]; then
@@ -427,15 +436,7 @@ if [ "$DRY_RUN" = true ]; then
   python3 "$SCRIPT_DIR/merge-settings.py" "$TEMPLATES_PATH" base "${TYPES[@]}"
   echo ""
   if [ -d "$MCP_TEMPLATES_PATH" ]; then
-    # Mirror the production filter: only include types that actually have MCP templates
-    HAS_MCP=false
-    MCP_TYPES=("base")
-    for type in "${TYPES[@]}"; do
-      if [ -f "$MCP_TEMPLATES_PATH/$type.json" ]; then
-        HAS_MCP=true
-        MCP_TYPES+=("$type")
-      fi
-    done
+    mcp_types_for "${TYPES[@]}"
     if [ "$HAS_MCP" = true ]; then
       echo "Generated .mcp.json content:"
       echo "----------------------------"
@@ -513,13 +514,7 @@ python3 "$SCRIPT_DIR/merge-settings.py" "$TEMPLATES_PATH" base "${TYPES[@]}" > .
 if [ -d "$MCP_TEMPLATES_PATH" ]; then
   echo "Generating .mcp.json (base + ${TYPES[*]})..."
   # Only generate if at least one requested type has an MCP template
-  HAS_MCP=false
-  for type in "${TYPES[@]}"; do
-    if [ -f "$MCP_TEMPLATES_PATH/$type.json" ]; then
-      HAS_MCP=true
-      break
-    fi
-  done
+  mcp_types_for "${TYPES[@]}"
   if [ "$HAS_MCP" = true ]; then
     # Backup existing .mcp.json if it exists
     if [ -f .mcp.json ]; then
@@ -527,13 +522,6 @@ if [ -d "$MCP_TEMPLATES_PATH" ]; then
       echo "Backing up existing file: .mcp.json -> $backup_file"
       mv .mcp.json "$backup_file"
     fi
-    # Build list of types that have MCP templates
-    MCP_TYPES=("base")
-    for type in "${TYPES[@]}"; do
-      if [ -f "$MCP_TEMPLATES_PATH/$type.json" ]; then
-        MCP_TYPES+=("$type")
-      fi
-    done
     python3 "$SCRIPT_DIR/merge-mcp.py" "$MCP_TEMPLATES_PATH" "${MCP_TYPES[@]}" > .mcp.json
   else
     echo "  (no MCP templates found for ${TYPES[*]}, skipping .mcp.json)"

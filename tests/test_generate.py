@@ -353,6 +353,13 @@ class ArchitectureReference(unittest.TestCase):
         self.assertNotIn("`autoMemoryEnabled`", extract_region(text, "arch-unset-settings-keys"))
         self.assertIn("`fastMode`", extract_region(text, "arch-unset-settings-keys"))
 
+    def test_the_unset_list_says_it_is_curated_and_names_its_topics(self) -> None:
+        """A bare list read as the whole settings reference, which it never was (issue #206)."""
+        run_generate(self.root, "--only", "architecture")
+        unset = extract_region(self.architecture(), "arch-unset-settings-keys")
+        self.assertIn("curated, not the whole settings reference", unset)
+        self.assertIn("Model and responses; Memory and context", unset)
+
     def test_verbatim_globs_survive_into_the_bullet_lists(self) -> None:
         """Unescaped `*` would render as emphasis and eat the glob."""
         run_generate(self.root, "--only", "architecture")

@@ -3,16 +3,31 @@ name: release-please
 on:
   push:
     branches: [main]
+  # Manual runs exist to test the failure alert without waiting for a real
+  # failure: with force_failure set, the job fails before release-please runs.
+  workflow_dispatch:
+    inputs:
+      force_failure:
+        description: Fail the job on purpose, to test the failure alert
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   pull-requests: write
+  issues: write # the failure alert below opens or comments on an issue
 
 jobs:
   release-please:
     name: Maintain release PR / cut release
     runs-on: ubuntu-latest
     steps:
+      - name: Fail on purpose (alert test only)
+        if: ${{ inputs.force_failure }}
+        run: |
+          echo "force_failure was set: failing before release-please runs."
+          exit 1
+
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         with:
           # Manifest-driven config; see release-please-config.json and
@@ -33,3 +48,41 @@ jobs:
           # is no fallback and this job fails on every push to main (as it
           # did for two months from 2026-09-28).
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      # A failure here was once silent for two months. One open issue carries
+      # the alert: the first failure opens it, later ones comment on it.
+      - name: Open or update the failure alert issue
+        if: failure()
+        env:
+          # The workflow's own token, never RELEASE_PLEASE_TOKEN: an expired
+          # release token is the likeliest reason this step is running.
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FORCED: ${{ inputs.force_failure }}
+          ALERT_LABEL: release-please-failure
+        run: |
+          set -euo pipefail
+          note=""
+          if [ "$FORCED" = "true" ]; then
+            note=" (a forced failure, to test this alert)"
+          fi
+
+          existing="$(gh issue list --label "$ALERT_LABEL" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "The release-please job failed again${note}: ${RUN_URL}"
+            exit 0
+          fi
+
+          gh label create "$ALERT_LABEL" --force --color B60205 \
+            --description "The release-please workflow is failing on main"
+          {
+            printf 'The release-please job failed%s: %s\n\n' "$note" "$RUN_URL"
+            cat <<'BODY'
+          **Check first:** whether `RELEASE_PLEASE_TOKEN` has expired. Its expiry date is recorded in the comment above `token:` in `.github/workflows/release-please.yml`. An expired token still counts as set, so the job does not fall back to `GITHUB_TOKEN` and fails on every push to `main` until the token is rotated.
+
+          Later failures are added to this issue as comments. Close it once a run on `main` succeeds.
+          BODY
+          } > "$RUNNER_TEMP/alert.md"
+          gh issue create --title "release-please is failing" --label "$ALERT_LABEL" \
+            --body-file "$RUNNER_TEMP/alert.md"
