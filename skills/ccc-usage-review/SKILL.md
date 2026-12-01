@@ -1,17 +1,45 @@
 ---
 name: ccc-usage-review
-description: Measure your Claude Code session history for where your config costs output quality or efficiency, and write a local report of ranked proposals.
+description: Measure your Claude Code session history for where your config costs output quality or efficiency, and write a local report of ranked proposals. In a repo that has opted in, open the best of them as pull requests.
 argument-hint: "[--days <n>] [--until <YYYY-MM-DD>]"
 disable-model-invocation: true
 ---
 
 Run a **usage review**: measure this machine's session history across every project, then write a dated report of ranked **proposals** — one suggested config change each, carrying the evidence for it.
 
-The review is **report-only**. Its single output is one file under `~/.claude/usage-review/`; every config file, branch and pull request stays as it was.
+The review is **report-only** unless the repo it runs in has opted in. Its single output is then one file under `~/.claude/usage-review/`; every config file, branch and pull request stays as it was. In an **opted-in repo** the best proposals also become pull requests, under the rules in [Pull-request mode](#pull-request-mode).
 
 ## Aggregates only
 
 The evidence is private: the transcripts span every project on the machine. Everything you write — the report and your reply — is built from **aggregates**: the counts, totals, and tool, hook and model names that `signals.py` prints. `signals.py` is the only reader of the transcripts, and what it prints is the whole vocabulary of the report. Describe a pattern by its row in the table ("the slowest Stop hook", "Bash calls denied by a permission rule"), which is always enough to state a proposal.
+
+## Mode
+
+Before step 1, run `python3 "${CLAUDE_SKILL_DIR}/proposals.py" marker`. It looks for a committed `.claude/usage-review` file in the current repo.
+
+| Exit | Meaning                                                                | What to do                                                     |
+| ---- | ---------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 3    | The repo has not opted in, or this is not a repo.                      | Run steps 1 to 6 and stop.                                     |
+| 0    | Opted in. It prints `root`, `evidence`, `validation` and `off_limits`. | Run every step, under [Pull-request mode](#pull-request-mode). |
+| 1    | The marker is committed but cannot be read.                            | Tell the user the error, then run steps 1 to 6 and stop.       |
+
+When the marker's `evidence` is `this-repo`, add `--repo "<root>"` to every `signals.py` command in this skill, so the review rests on the sessions that ran in this repo. Otherwise run them as written.
+
+## Pull-request mode
+
+Only in an opted-in repo, and only steps 7 to 11. `proposals.py` decides what may be published and builds it; a refusal from it is final for this run, so record its reason and move on.
+
+These rules hold whatever the marker says:
+
+- **At most three pull requests per run**, one change each, each on its own branch off the default branch. Every other proposal stays in the report. Opening none is a valid result.
+- **Aggregates only.** `proposals.py` names each branch and writes each pull-request body from the signal figures. The only words you publish are the title, which is also the whole commit message: it says what the change sets, adds or removes and nothing about the sessions behind it.
+- **The change itself is published too.** A change that would name an MCP server or tool (an allow rule for one, say), or anything else known only from the session history, stays in the report: the diff would publish what the body leaves out.
+- **One confirmation per run**, before anything is pushed.
+- **Validation passes before a pull request opens.**
+- **The clone keeps its branch.** All branch work happens in the worktree that `proposals.py worktree` creates, because in a global install `~/.claude` points at this clone and switching its branch changes the live config.
+- **Never merge** a proposal and never turn on auto-merge. The repo's owner merges or closes it.
+- **A rejection stands.** A closed, unmerged proposal is not made again unless its signal is at least 20% worse than the baseline that pull request recorded.
+- **Off-limits:** the marker, this skill, and every path the marker lists.
 
 ## Steps
 
@@ -29,7 +57,38 @@ The evidence is private: the transcripts span every project on the machine. Ever
 
 5. **Write the report** to `~/.claude/usage-review/<today's date, YYYY-MM-DD>.md`, in the shape below. A second run on the same day replaces the file.
 
-6. **Reply** with the ranked proposals and the report's path.
+6. **Reply** with the ranked proposals and the report's path. This is the last step, except in pull-request mode: there, hold the reply until step 11 is done and add the pull requests to it.
+
+7. **Write the public report.** (Steps 7 to 11 are pull-request mode only.) Run `python3 "${CLAUDE_SKILL_DIR}/signals.py" measure --public --format json $ARGUMENTS > ~/.claude/usage-review/public-report.json`. It holds the figures of step 1 in the form that may be published: every MCP tool is counted in one `mcp tools` row, and a hook is named by its event and matcher without its script, since those names can say which services the user connects or name another project's files. `proposals.py` accepts no other report. From here on a proposal's signal is the path of keys to one number in that file, each key passed as one quoted argument: `--signal efficiency tool_failures by_tool "mcp tools" failed`.
+
+8. **Select up to three proposals**, taking them in rank order and stopping at three. Run `gh repo view --json nameWithOwner --jq .nameWithOwner` once: that is the repo the pull requests open in, written `<repo>` below. A proposal is selected when all of these hold:
+
+   - **Its signal is a number in the public report.** Corrections are not measured by the script, so a proposal resting on them stays in the report.
+   - **Its file may be changed:** `python3 "${CLAUDE_SKILL_DIR}/proposals.py" target "<the file the change edits>"` exits 0 and prints the path to edit, relative to the repo. It refuses a file that is untracked, that resolves through a symlink to outside the repo, or that is off-limits.
+   - **It is not already decided:** `gh pr list --repo "<repo>" --label proposal --label usage-review --state all --limit 1000 --json number,state,mergedAt,body | python3 "${CLAUDE_SKILL_DIR}/proposals.py" status --report ~/.claude/usage-review/public-report.json --signal <path>` exits 0. It refuses a signal with an open proposal, a standing rejection, or too few sessions.
+
+9. **Build each selected change in its own worktree.** The worktree is outside the session's working directory, so name it in every command (`git -C "<worktree>" …`, or `cd "<worktree>" && …` in the same command); a bare `git` or `gh` acts on the clone.
+
+   - Run `python3 "${CLAUDE_SKILL_DIR}/proposals.py" worktree --report ~/.claude/usage-review/public-report.json --signal <path>`. It prints two lines: the new worktree's path, then its new branch.
+   - Make the one change in the worktree, at the path step 8 printed.
+   - Run every `validation` command as `cd "<worktree>" && <command>`; each must exit 0. Fix a failure only inside the proposal's own change (regenerating a derived file counts).
+   - Commit everything: `git -C "<worktree>" add -A`, then `git -C "<worktree>" commit -m "<title>"`. The title follows the repo's commit convention and is the whole message.
+   - Run `python3 "${CLAUDE_SKILL_DIR}/proposals.py" check --worktree "<worktree>"`. It lists the branch and every path its commits change, and refuses the change if one is off-limits or anything is left uncommitted.
+
+   A change that cannot pass validation within its own scope is **failed validation**; one that `check` refuses is not opened either. Discard it with `git worktree remove --force "<worktree>"` and `git branch -D "<branch>"`, and leave the proposal in the report.
+
+10. **Confirm once.** Show `<repo>`, the marker's `evidence`, every pull request about to open — its title, the paths `check` listed, its signal and baseline — and every proposal that will not open, with the reason. Ask one question: open these in `<repo>`? Push only what the user approves, and discard the rest as in step 9.
+
+11. **Open each approved pull request:**
+
+    ```bash
+    python3 "${CLAUDE_SKILL_DIR}/proposals.py" check --worktree "<worktree>" \
+      && git -C "<worktree>" push origin "<branch>" \
+      && python3 "${CLAUDE_SKILL_DIR}/proposals.py" body --report ~/.claude/usage-review/public-report.json --signal <path> > ~/.claude/usage-review/body.md \
+      && gh pr create --repo "<repo>" --head "<branch>" --title "<title>" --body-file ~/.claude/usage-review/body.md --label proposal --label usage-review
+    ```
+
+    If a label is missing, create it with `gh label create` and retry. If the second `check` or the push is refused, report its output and stop; never bypass a hook. Then run `git worktree remove "<worktree>"`, which leaves the branch for the pull request. When every pull request is open, delete `public-report.json` and `body.md`, and add the two sections below to the report.
 
 ## Signals
 
@@ -72,4 +131,16 @@ The evidence is private: the transcripts span every project on the machine. Ever
 ## Listed, not proposed
 
 - <pattern> — <signal>, <baseline>, <n> sessions (<below the evidence bar | unconfirmed in the docs>)
+```
+
+In pull-request mode the report ends with two more sections:
+
+```markdown
+## Pull requests opened
+
+- <title> — <URL> (<signal path>, baseline <figure>)
+
+## Proposals not opened
+
+- <the change, in one line> — <the reason: beyond the top three | failed validation | declined | what proposals.py printed>
 ```

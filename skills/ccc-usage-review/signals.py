@@ -2,6 +2,7 @@
 """Measure the usage-review signals over local Claude Code session history.
 
 Usage: signals.py measure [--until YYYY-MM-DD] [--days N] [--format table|json]
+                          [--repo DIR] [--public]
 
 Reads the transcripts under ~/.claude/projects/ and prints aggregates only:
 counts, totals, and tool, hook and model names. Nothing a transcript says —
@@ -38,9 +39,19 @@ EVIDENCE_MIN_SHARE = 0.05
 _NAME = re.compile(r"[A-Za-z0-9_.:\[\]-]{1,80}")
 UNNAMED = "(other)"
 
+# An MCP tool is named mcp__<server>__<tool>, so its name says which services
+# the user connects. --public folds every one into this single row: what a
+# pull request quotes must not publish that, while the local report keeps the
+# full names (issue #183).
+_MCP_TOOL = re.compile(r"mcp__[A-Za-z0-9_.:\[\]-]*", re.IGNORECASE)
+MCP_FOLDED = "mcp tools"
+PUBLIC = False
+
 
 def name(value: object) -> str:
-    return value if isinstance(value, str) and _NAME.fullmatch(value) else UNNAMED
+    if not (isinstance(value, str) and _NAME.fullmatch(value)):
+        return UNNAMED
+    return _MCP_TOOL.sub(MCP_FOLDED, value) if PUBLIC else value
 
 
 class Window(NamedTuple):
@@ -121,9 +132,26 @@ def api_calls(records: list[dict]) -> list[tuple[dict, Call]]:
     return list(calls.values())
 
 
-def load_session(path: Path, window: Window) -> Session | None:
-    """The part of a transcript inside the window, or None when it made no call there."""
+def ran_in(records: list[dict], repo: Path) -> bool:
+    """Whether any record's working directory was `repo` or a directory inside it."""
+    roots = {repo, repo.resolve()}
+    for record in records:
+        cwd = record.get("cwd")
+        if isinstance(cwd, str) and any(
+            root == Path(cwd) or root in Path(cwd).parents for root in roots
+        ):
+            return True
+    return False
+
+
+def load_session(path: Path, window: Window, repo: Path | None = None) -> Session | None:
+    """The part of a transcript inside the window, or None when it made no call there.
+
+    With `repo`, a session that never ran inside that directory is left out.
+    """
     records = list(read_records(path))
+    if repo is not None and not ran_in(records, repo):
+        return None
     calls = api_calls(records)
     in_window = [call for record, call in calls if record.get("timestamp") in window]
     if not in_window:
@@ -135,10 +163,11 @@ def load_session(path: Path, window: Window) -> Session | None:
     )
 
 
-def load_sessions(projects_dir: Path, window: Window) -> list[Session]:
+def load_sessions(projects_dir: Path, window: Window, repo: Path | None = None) -> list[Session]:
     # Subagent transcripts sit one level deeper and are left out: their context
     # is their own, not the session's.
-    sessions = (load_session(path, window) for path in sorted(projects_dir.glob("*/*.jsonl")))
+    paths = sorted(projects_dir.glob("*/*.jsonl"))
+    sessions = (load_session(path, window, repo) for path in paths)
     return [session for session in sessions if session]
 
 
@@ -211,7 +240,9 @@ def tool_calls(session: Session) -> list[ToolCall]:
         calls.append(
             ToolCall(
                 tool=name(use.get("name")),
-                target=call_target(use.get("input")),
+                # Led by the tool's own name: under --public two different MCP
+                # tools share one printed name, and must not read as a retry.
+                target=f"{use.get('name')} {call_target(use.get('input'))}",
                 failed=bool(block.get("is_error")) and denial is None,
                 denial=name(denial) if denial is not None else None,
                 prompted=asked and use.get("name") not in ASKING_TOOLS,
@@ -421,6 +452,16 @@ def hook_script(command: object) -> str:
     return "(inline command)"
 
 
+def hook_row(label: str, command: object) -> str:
+    """The name a hook's runs are counted under: its event and matcher, then its script.
+
+    --public leaves the script out. It is read from a command line, and with
+    every project as evidence it can name a hook, a file or a host that
+    belongs to some other project.
+    """
+    return label if PUBLIC else f"{label} {hook_script(command)}"
+
+
 def hook_runs(session: Session) -> Iterator[tuple[str, int]]:
     """(hook, duration in ms) for every timed hook run in the session.
 
@@ -432,14 +473,11 @@ def hook_runs(session: Session) -> Iterator[tuple[str, int]]:
         if record.get("type") == "system" and record.get("subtype") == "stop_hook_summary":
             for info in record.get("hookInfos") or []:
                 if isinstance(info, dict) and isinstance(info.get("durationMs"), int):
-                    yield f"Stop {hook_script(info.get('command'))}", info["durationMs"]
+                    yield hook_row("Stop", info.get("command")), info["durationMs"]
     for kind in ("hook_success", "hook_cancelled"):
         for run in attachments(session, kind):
             if run.get("hookEvent") != "Stop" and isinstance(run.get("durationMs"), int):
-                yield (
-                    f"{name(run.get('hookName'))} {hook_script(run.get('command'))}",
-                    run["durationMs"],
-                )
+                yield hook_row(name(run.get("hookName")), run.get("command")), run["durationMs"]
 
 
 def hook_latency(sessions: list[Session]) -> dict:
@@ -523,10 +561,15 @@ def denied_tool_calls(sessions: list[Session]) -> dict:
     return {**by_tool.summary("by_tool"), "by_kind": dict(kinds)}
 
 
-def measure(projects_dir: Path, window: Window) -> dict:
-    sessions = load_sessions(projects_dir, window)
+def measure(projects_dir: Path, window: Window, repo: Path | None = None) -> dict:
+    sessions = load_sessions(projects_dir, window, repo)
     return {
         "window": window.describe(),
+        # Stated only when narrowed or made public, so the default report reads
+        # as it always has. proposals.py publishes from no report without the
+        # `public` stamp, and checks `evidence` against the repo's marker.
+        **({"evidence": "this repo"} if repo is not None else {}),
+        **({"public": True} if PUBLIC else {}),
         "sessions": len(sessions),
         "evidence_bar_sessions": evidence_bar(len(sessions)),
         "human_turns": sum(is_human_turn(record) for s in sessions for record in s.records),
@@ -594,6 +637,7 @@ def render_table(report: dict) -> str:
         f"Evidence bar: a pattern is proposed only when seen in at least "
         f"{report['evidence_bar_sessions']} sessions.",
         "Subagent transcripts are not measured.",
+        *(["Only sessions that ran in this repo are measured."] if "evidence" in report else []),
         "",
         "## Efficiency signals",
         "",
@@ -719,14 +763,17 @@ def human_turns(session: Session) -> list[dict]:
     return turns
 
 
-def write_sample(projects_dir: Path, window: Window, size: int, out: Path) -> str:
+def write_sample(
+    projects_dir: Path, window: Window, size: int, out: Path, repo: Path | None = None
+) -> str:
     """Write a random sample of sessions' human turns to `out`; return the one-line receipt.
 
     This is the only place prompt text leaves a transcript, and it goes to a
     file the owner alone can read — never to stdout. The draw is seeded by the
     window, so re-running a review samples the same sessions.
     """
-    candidates = [turns for turns in map(human_turns, load_sessions(projects_dir, window)) if turns]
+    sessions = load_sessions(projects_dir, window, repo)
+    candidates = [turns for turns in map(human_turns, sessions) if turns]
     rng = random.Random(f"{window.start}:{window.until}:{size}")
     chosen = sorted(rng.sample(range(len(candidates)), min(size, len(candidates))))
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -743,11 +790,17 @@ def main(argv: list[str]) -> int:
     window_args.add_argument("--until", type=date.fromisoformat, help="first day after the window")
     window_args.add_argument("--days", type=int, default=30)
     window_args.add_argument("--projects-dir", type=Path, default=Path.home() / ".claude/projects")
+    window_args.add_argument(
+        "--repo", type=Path, help="read only sessions that ran inside this directory"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     measure_cmd = commands.add_parser(
         "measure", parents=[window_args], help="print the aggregate signal table"
     )
     measure_cmd.add_argument("--format", choices=("table", "json"), default="table")
+    measure_cmd.add_argument(
+        "--public", action="store_true", help="fold MCP tool names into one row, for publishing"
+    )
     sample_cmd = commands.add_parser(
         "sample", parents=[window_args], help="write sampled human turns to a private file"
     )
@@ -758,9 +811,11 @@ def main(argv: list[str]) -> int:
     until = args.until or datetime.now(timezone.utc).date()
     window = Window(until - timedelta(days=args.days), until)
     if args.command == "sample":
-        print(write_sample(args.projects_dir, window, args.size, args.out))
+        print(write_sample(args.projects_dir, window, args.size, args.out, args.repo))
         return 0
-    report = measure(args.projects_dir, window)
+    global PUBLIC
+    PUBLIC = args.public
+    report = measure(args.projects_dir, window, args.repo)
     if args.format == "json":
         print(json.dumps(report, indent=2, sort_keys=True))
     else:

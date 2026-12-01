@@ -128,8 +128,9 @@ Ubiquitous language for this repo. Skills and agents should use these terms exac
   longer matches the platform), then **adoption** (a new capability, optional).
 - **Opted-in repo** — a repo that has declared a usage review may open pull requests
   against it, and on which sessions the review's evidence rests (that repo's, or
-  every project's when its config is global). Everywhere else a usage review is
-  **report-only**: it publishes nothing.
+  every project's when its config is global). It declares this by committing a
+  marker file, `.claude/usage-review` (format: `docs/usage-review.md`). Everywhere
+  else a usage review is **report-only**: it publishes nothing.
 - **Proposal** — the shared output unit of a usage review or an upstream watch: one
   suggested change to a config, ranked against the others and carrying the
   evidence for it. The best few of a run become pull requests, one change each;

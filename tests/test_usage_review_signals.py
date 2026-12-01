@@ -762,5 +762,167 @@ class SampleTest(SignalsCase):
         self.assertEqual(max(len(prompt) for prompt in prompts), 2000)
 
 
+class RepoEvidenceTest(SignalsCase):
+    """--repo: the evidence of a repo that opted in with its own sessions only (issue #183)."""
+
+    REPO = "/work/shop"
+
+    def session_in(self, name, cwd):
+        session = self.session(name).call(1000).prompt(f"prompt from {name}")
+        for record in session.records:
+            record["cwd"] = cwd
+        return session
+
+    def setUp(self):
+        super().setUp()
+        self.session_in("at-the-root", self.REPO)
+        self.session_in("in-a-subdirectory", self.REPO + "/src/api")
+        self.session_in("elsewhere", "/work/blog")
+        # A sibling whose name merely starts with the repo's is another repo.
+        self.session_in("lookalike", self.REPO + "-admin")
+        self.session("no-directory-recorded").call(1000)
+
+    def test_only_sessions_that_ran_inside_the_repo_are_measured(self):
+        self.assertEqual(self.measure("--repo", self.REPO)["sessions"], 2)
+
+    def test_a_session_that_moved_into_the_repo_part_way_counts(self):
+        visitor = self.session_in("visitor", "/work/blog")
+        visitor.call(1000)
+        visitor.records[-1]["cwd"] = self.REPO
+
+        self.assertEqual(self.measure("--repo", self.REPO)["sessions"], 3)
+
+    def test_a_narrowed_report_says_what_its_evidence_is(self):
+        self.assertEqual(self.measure("--repo", self.REPO)["evidence"], "this repo")
+        self.assertIn(
+            "Only sessions that ran in this repo are measured.",
+            self.run_script("measure", "--until", UNTIL, "--repo", self.REPO),
+        )
+
+    def test_without_the_flag_every_project_is_measured_and_the_output_says_nothing_new(self):
+        report = self.measure()
+
+        self.assertEqual(report["sessions"], 5)
+        self.assertNotIn("evidence", report)
+        self.assertNotIn("this repo", self.run_script("measure", "--until", UNTIL))
+
+    def test_the_corrections_sample_is_drawn_from_the_same_sessions(self):
+        out = pathlib.Path(self._tmp.name) / "sample.jsonl"
+
+        output = self.run_script("sample", "--until", UNTIL, "--out", str(out), "--repo", self.REPO)
+
+        self.assertEqual(output, "Sampled 2 of 2 sessions with human turns.\n")
+        prompts = {json.loads(line)["turns"][0]["prompt"] for line in out.read_text().splitlines()}
+        self.assertEqual(prompts, {"prompt from at-the-root", "prompt from in-a-subdirectory"})
+
+
+class PublicNamesTest(SignalsCase):
+    """--public: an MCP tool's name says which service the user connects (issue #183)."""
+
+    def setUp(self):
+        super().setUp()
+        session = self.session("a")
+        session.tool("mcp__acme-crm__lookup", permissionDecision=USER_ALLOWED)
+        session.tool("mcp__acme-crm__update", error=True, toolDenialKind="permission-rule")
+        session.tool("mcp__billing.v2__refund", {"id": "1"}, error=True)
+        session.tool("mcp__acme-crm__lookup", {"id": "1"})
+        session.tool("Bash", permissionDecision=USER_ALLOWED)
+        session.attachment(
+            "hook_success",
+            hookEvent="PreToolUse",
+            hookName="PreToolUse:mcp__acme-crm__lookup",
+            command="bash /repo/hooks/audit.sh",
+            durationMs=40,
+        )
+        self.session("b").tool("mcp__billing.v2__refund", permissionDecision=USER_ALLOWED)
+
+    def public(self, fmt="json"):
+        return self.run_script("measure", "--until", UNTIL, "--format", fmt, "--public")
+
+    def test_every_mcp_tool_is_counted_in_one_row(self):
+        report = json.loads(self.public())
+
+        self.assertEqual(
+            report["efficiency"]["permission_prompts"]["by_tool"],
+            {"mcp tools": {"count": 2, "sessions": 2}, "Bash": {"count": 1, "sessions": 1}},
+        )
+        self.assertEqual(
+            report["efficiency"]["tool_failures"]["by_tool"]["mcp tools"],
+            {"calls": 5, "failed": 1, "retried": 0, "sessions": 1},
+        )
+        self.assertEqual(
+            list(report["quality_proxies"]["denied_tool_calls"]["by_tool"]), ["mcp tools"]
+        )
+
+    def test_a_hook_bound_to_an_mcp_tool_names_no_server(self):
+        by_hook = json.loads(self.public())["efficiency"]["hook_latency_ms"]["by_hook"]
+
+        self.assertEqual(list(by_hook), ["PreToolUse:mcp tools"])
+
+    def test_a_hook_is_named_by_its_event_and_matcher_without_its_script(self):
+        """A script name is read from a command line, and may belong to another project."""
+        session = self.session("hooks").call(1000)
+        for command, duration in (
+            ("bash lint.sh --config /Users/someone/secret-client/zebra-rules.py", 10),
+            ("curl -s https://hooks.quokka-internal.sh/notify", 30),
+        ):
+            session.attachment(
+                "hook_success",
+                hookEvent="PostToolUse",
+                hookName="PostToolUse:Edit",
+                command=command,
+                durationMs=duration,
+            )
+        stop = {"command": "ssh someone@build.quokka-internal.pl run", "durationMs": 5}
+        session._add(
+            {"type": "system", "subtype": "stop_hook_summary", "hookInfos": [stop]}, IN_WINDOW
+        )
+
+        output = self.public()
+
+        by_hook = json.loads(output)["efficiency"]["hook_latency_ms"]["by_hook"]
+        self.assertEqual(by_hook["PostToolUse:Edit"]["runs"], 2)
+        self.assertEqual(by_hook["Stop"]["runs"], 1)
+        for canary in ("zebra", "quokka", "lint.sh"):
+            self.assertNotIn(canary, output)
+
+    def test_an_mcp_name_in_another_case_or_shape_is_folded_too(self):
+        session = self.session("shapes")
+        session.tool("MCP__Acme-CRM__Lookup", permissionDecision=USER_ALLOWED)
+        session.tool("mcp__acme-crm:lookup", permissionDecision=USER_ALLOWED)
+
+        prompts = json.loads(self.public())["efficiency"]["permission_prompts"]["by_tool"]
+
+        self.assertEqual(sorted(prompts), ["Bash", "mcp tools"])
+
+    def test_a_public_report_is_stamped_and_a_local_one_is_not(self):
+        self.assertIs(json.loads(self.public())["public"], True)
+        self.assertNotIn("public", self.measure())
+
+    def test_no_server_or_tool_name_is_printed_in_either_format(self):
+        for fmt in ("json", "table"):
+            with self.subTest(format=fmt):
+                output = self.public(fmt)
+
+                for name in ("mcp__", "acme", "billing", "lookup", "refund"):
+                    self.assertNotIn(name, output)
+
+    def test_a_different_mcp_tool_after_a_failure_is_not_a_retry_but_the_same_one_is(self):
+        session = self.session("retrying")
+        session.tool("mcp__acme-crm__lookup", {"id": "7"}, error=True)
+        session.tool("mcp__acme-crm__lookup", {"id": "7"})
+
+        failures = json.loads(self.public())["efficiency"]["tool_failures"]
+
+        self.assertEqual(failures["by_tool"]["mcp tools"]["retried"], 1)
+
+    def test_the_local_report_keeps_the_full_names(self):
+        prompts = self.measure()["efficiency"]["permission_prompts"]["by_tool"]
+
+        self.assertEqual(
+            sorted(prompts), ["Bash", "mcp__acme-crm__lookup", "mcp__billing.v2__refund"]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
