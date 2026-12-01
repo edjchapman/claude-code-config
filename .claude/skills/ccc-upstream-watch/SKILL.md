@@ -41,6 +41,9 @@ In the records listing, an entry with `pull_request.merged_at` set was merged; `
    | `DOCUMENTED_EVENTS`, `EVENTS_VERIFIED_ON` | `scripts/lib/architecture_catalogs.py` | `https://code.claude.com/docs/en/hooks.md`    |
    | `ALLOWED_KEYS`                            | `scripts/lib/settings_keys.py`         | `https://code.claude.com/docs/en/settings.md` |
    | `SETTINGS_KEY_GLOSSES`                    | `scripts/lib/architecture_catalogs.py` | `https://code.claude.com/docs/en/settings.md` |
+   | `DOCUMENTED_SETTINGS_KEYS`                | `scripts/lib/architecture_catalogs.py` | `https://code.claude.com/docs/en/settings-reference.md` |
+
+   `DOCUMENTED_SETTINGS_KEYS` is **curated**: the reference documents far more keys than it lists, and that gap is not a finding. Apply the inclusion rule written in the comment above it. Only two things are a refresh there: a key that passes the rule and is missing, and a listed key that no longer passes (removed, deprecated, or made managed-only).
 
 4. **Collect findings.** Read every changelog entry in range against what this repo ships and sets (`settings.json`, `hooks/hooks.json`, `skills/`, `agents/`, `rules/`, the settings and MCP templates, the vendored-plugin pin). A finding is one entry, or one declared-set difference, that calls for one change here. Give each a kind:
 

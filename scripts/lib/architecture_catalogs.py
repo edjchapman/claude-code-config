@@ -192,56 +192,97 @@ SETTINGS_KEY_GLOSSES = {
     ),
 }
 
-# Documented top-level settings keys, with a gloss where the name alone is
-# not self-explanatory (verified against the settings docs, 2026-07-29; skill-listing, cache-TTL
-# and compaction keys added 2026-11-16; plugin-sync, prose-width, Bash-diff, advisor,
-# ultracode and Remote Control keys added 2026-11-23 from
-# https://code.claude.com/docs/en/settings-reference.md). The
-# rendered list is this catalog minus whatever settings.json actually sets.
+# The topics of the settings reference's index that this config manages. The
+# catalog below is curated to them (issue #206); the rendered sentence names
+# them, so the doc says what the list covers.
+CURATED_SETTINGS_TOPICS = (
+    "Model and responses",
+    "Memory and context",
+    "Hooks and automation",
+    "Plugins and skills",
+    "Agents, sessions, and worktrees",
+)
+
+# A curated subset of the documented top-level settings keys, with a gloss
+# where the name alone is not self-explanatory. The rendered list is this
+# catalog minus whatever settings.json actually sets.
+#
+# Inclusion rule. The reference documents far more keys than belong here, so
+# "the reference has a key this catalog lacks" is not by itself a reason to
+# add one. A key is listed when the reference
+# (https://code.claude.com/docs/en/settings-reference.md) documents it as a
+# top-level key and every test below holds, each read off that page:
+#
+#   1. Topic: its index Topic is one of CURATED_SETTINGS_TOPICS.
+#   2. Scope: its index Scope is neither `Managed` nor `Global config`, so a
+#      user settings file can set it.
+#   3. Current: its entry does not call it deprecated or removed.
+#   4. Personal: it is a choice one developer makes for themselves. Its entry
+#      does not present it as a control an organisation applies to its users
+#      (allowlists and denylists, "for your organization"), nor as provider
+#      or credential plumbing.
+#
+# One exception: a key settings.json sets stays listed whatever its topic, so
+# that unsetting it moves it into the rendered list instead of out of the doc.
+#
+# A listed key that stops passing (removed, deprecated, made managed-only) is
+# as much a mismatch as a passing key that is missing. Verified against the
+# reference on 2026-12-01.
 DOCUMENTED_SETTINGS_KEYS = {
-    "env": "",
-    "model": "",
-    "fileSuggestion": "",
-    "spinnerVerbs": "",
-    "skillOverrides": "",
-    "autoMode": "",
+    # Model and responses
+    "advisorModel": "model that answers the advisor tool",
     "alwaysThinkingEnabled": "",
-    "parentSettingsBehavior": "",
-    "autoMemoryDirectory": "custom auto-memory storage dir",
-    "autoMemoryEnabled": "auto-memory on/off, default `true`",
-    "availableModels": "restrict selectable models",
-    "enforceAvailableModels": "restrict selectable models",
-    "axScreenReader": "screen-reader-friendly output",
+    "effortLevel": "legacy default reasoning effort, ignored on Opus 5.5+",
+    "fallbackModel": "",
     "fastMode": "faster Opus output, default `false`",
     "language": "response language preference",
-    "cleanupPeriodDays": "session file retention, default 30",
-    "disableBundledSkills": "hide bundled skills like `/code-review`, `/loop`",
-    "effortLevel": "legacy default reasoning effort, ignored on Opus 5.5+",
+    "model": "",
     "modelSettings": "",
-    "syncClaudeAiSkills": "",
-    "syncClaudeAiPlugins": "`false` stops loading and downloading plugins enabled on claude.ai",
-    "maxProseWidth": "cap on response prose width in wide terminals",
-    "bashEditDiffEnabled": "record files a Bash command changed, in every permission mode",
-    "advisorModel": "model that answers the advisor tool",
+    "outputStyle": "",
+    "promptCacheTtl": "main-conversation prompt cache TTL, `5m` or `1h`",
+    "showThinkingSummaries": "show full thinking summaries when expanded, default `false`",
+    "subagentPromptCacheTtl": "subagent prompt cache TTL, default `5m`",
+    "switchModelsOnFlag": "switch to the fallback model, or pause, when a request is flagged",
     "ultracode": "plan a workflow for each substantive task unasked",
-    "disableRemoteControl": "turn off Remote Control everywhere",
+    # Memory and context
+    "autoCompactEnabled": "`false` stops automatic compaction near the context limit",
+    "autoCompactWindow": "context fill point that triggers auto-compaction, minimum 100000 tokens",
+    "autoMemoryDirectory": "custom auto-memory storage dir",
+    "autoMemoryEnabled": "auto-memory on/off, default `true`",
+    "bashOutputMaxChars": "inline Bash output limit, default 30000",
+    "claudeMdExcludes": "glob patterns of `CLAUDE.md` files to skip",
+    "env": "",
+    "fileCheckpointingEnabled": "`false` stops the file snapshots `/rewind` restores from",
+    "idleCompaction": "`false` stops compaction of idle long sessions",
+    "plansDirectory": "where plan-mode plan files are written",
     "skillListingBudgetFraction": "share of the context window for the skill listing, default 1%",
     "skillListingMaxDescChars": "per-skill description cap in the listing, default 1536",
-    "promptCacheTtl": "main-conversation prompt cache TTL, `5m` or `1h`",
-    "subagentPromptCacheTtl": "subagent prompt cache TTL, default `5m`",
-    "idleCompaction": "`false` stops compaction of idle long sessions",
-    "statusLine": "",
-    "attribution": "",
-    "fallbackModel": "",
+    # Hooks and automation
+    "disableAllHooks": "turn off hooks, the custom status line and the file-suggestion command",
+    "enableWorkflows": "turn dynamic workflows on or off",
     "hooks": "",
-    "worktree": "",
+    "workflowKeywordTriggerEnabled": '`false` stops the word "ultracode" starting a workflow',
+    "workflowSizeGuideline": "agent count a dynamic workflow aims for, default `medium`",
+    # Plugins and skills
+    "disableBundledSkills": "hide bundled skills like `/code-review`, `/loop`",
     "enabledPlugins": "",
-    "outputStyle": "",
-    "sandbox": "",
-    "tui": "",
-    "inputNeededNotifEnabled": "",
-    "agentPushNotifEnabled": "",
     "extraKnownMarketplaces": "",
+    "skillOverrides": "",
+    "syncClaudeAiPlugins": "`false` stops loading and downloading plugins enabled on claude.ai",
+    "syncClaudeAiSkills": "",
+    # Agents, sessions, and worktrees
+    "agent": "start every session as a named subagent",
+    "crossSessionInbound": "`accept`, `hold` or `refuse` messages from other sessions",
+    "isolatePeerMachines": "ask before messages reach sessions on other machines",
+    "teammateMode": "display mode for agent-team teammates, default `in-process`",
+    "worktree": "",
+    # Set by settings.json, from topics outside the curated ones
+    "agentPushNotifEnabled": "",
+    "attribution": "",
+    "inputNeededNotifEnabled": "",
+    "sandbox": "",
+    "statusLine": "",
+    "tui": "",
 }
 
 
@@ -341,7 +382,13 @@ def _unset_settings_keys(root: Path) -> str:
         + (f" ({DOCUMENTED_SETTINGS_KEYS[key]})" if DOCUMENTED_SETTINGS_KEYS[key] else "")
         for key in unset
     )
-    return f"Other documented keys this repo does **not** set (available as opt-ins): {rendered}."
+    topics = "; ".join(CURATED_SETTINGS_TOPICS)
+    return (
+        "Other documented keys this repo does **not** set (available as opt-ins). The list "
+        "is curated, not the whole settings reference: it covers keys one developer can set "
+        f"for themselves, under the reference topics this config manages ({topics}): "
+        f"{rendered}."
+    )
 
 
 def _skills(root: Path) -> str:
