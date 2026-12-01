@@ -554,8 +554,9 @@ class BodyTest(RepoCase):
         self.assertIn("| Baseline | 3 |", result.stdout)
 
 
-class StatusTest(RepoCase):
-    """Twelve prompts across ten sessions: a baseline of 12, exactly at the evidence bar."""
+class TwelvePromptsCase(RepoCase):
+    """Twelve Bash prompts across ten sessions, in a window that starts on 2026-10-20:
+    a figure of 12, exactly at the evidence bar."""
 
     def setUp(self):
         super().setUp()
@@ -565,23 +566,41 @@ class StatusTest(RepoCase):
             for _ in range(3 if index == 0 else 1):
                 session.tool("Bash", permissionDecision=USER_ALLOWED)
 
-    def record(self, number, state, baseline, signal=None, days=30, evidence="all projects"):
+    def record(
+        self,
+        number,
+        state,
+        baseline,
+        signal=None,
+        days=30,
+        evidence="all projects",
+        model="claude-opus-5-5",
+        share=100,
+        merged="2026-10-19",
+        **fields,
+    ):
         """A labelled pull request as `gh pr list` returns it, block written by hand."""
-        signal = signal or " / ".join(BASH_PROMPTS)
-        rows = {
-            "Signal": signal,
-            "Baseline": baseline,
-            "Window": f"2026-09-01 until 2026-10-01 ({days} days)",
-            "Evidence": evidence,
-        }
+        body = self.block(
+            **{
+                "Signal": signal or " / ".join(BASH_PROMPTS),
+                "Baseline": baseline,
+                "Window": f"2026-09-01 until 2026-10-01 ({days} days)",
+                "Evidence": evidence,
+                "Daily model": f"{model} ({share}% of calls)",
+            }
+        )
+        merged_at = f"{merged}T23:59:59Z" if state == "MERGED" else None
+        return {"number": number, "state": state, "mergedAt": merged_at, "body": body, **fields}
+
+    def block(self, **rows):
         table = "".join(f"| {field} | {value} |\n" for field, value in rows.items())
-        body = (
+        return (
             "<!-- usage-review:proposal -->\n| Field | Value |\n| --- | --- |\n"
             f"{table}<!-- /usage-review:proposal -->\n"
         )
-        merged_at = "2026-11-01T00:00:00Z" if state == "MERGED" else None
-        return {"number": number, "state": state, "mergedAt": merged_at, "body": body}
 
+
+class StatusTest(TwelvePromptsCase):
     def status(self, *records, signal=BASH_PROMPTS, stdin=None):
         return self.in_repo(
             "status",
@@ -682,6 +701,337 @@ class StatusTest(RepoCase):
         for stdin in ("", "{}", '{"message": "Bad credentials"}', "[1]"):
             with self.subTest(stdin=stdin):
                 self.refused(self.status(stdin=stdin), "stdin is not the list")
+
+
+class VerdictTest(TwelvePromptsCase):
+    """Merged proposals judged against a figure that is 12 now (issue #184)."""
+
+    def setUp(self):
+        super().setUp()
+        self.out = self.tmp / "verdicts"
+
+    def verdicts(self, *records, stdin=None, report=None):
+        return self.in_repo(
+            "verdicts",
+            "--report",
+            report or self.report(),
+            "--out",
+            self.out,
+            stdin=json.dumps(records) if stdin is None else stdin,
+        )
+
+    def judged(self, *records, **kwargs):
+        result = self.verdicts(*records, **kwargs)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def verdict(self, baseline, **fields):
+        (entry,) = self.judged(self.record(7, "MERGED", baseline, **fields))
+        return entry
+
+    def comment(self, entry):
+        return pathlib.Path(entry["comment_file"]).read_text()
+
+    def test_the_verdict_follows_the_ten_percent_margin_either_way(self):
+        for baseline, expected in (
+            (14, "improved"),  # 12 is 14% better
+            (13, "no change"),  # 12 is 8% better
+            (12, "no change"),
+            (11, "no change"),  # 12 is 9% worse
+            (10, "worse"),  # 12 is 20% worse
+            (0, "worse"),
+        ):
+            with self.subTest(baseline=baseline):
+                self.assertEqual(self.verdict(baseline)["verdict"], expected)
+
+    def test_exactly_ten_percent_counts_as_moved(self):
+        """99 prompts are exactly 10% under 110 and exactly 10% over 90."""
+        for _ in range(87):
+            self._sessions[0].tool("Bash", permissionDecision=USER_ALLOWED)
+
+        for baseline, expected, change in (
+            (110, "improved", "-10%"),
+            (109, "no change", "-9%"),
+            (91, "no change", "+8%"),
+            (90, "worse", "+10%"),
+        ):
+            with self.subTest(baseline=baseline):
+                entry = self.verdict(baseline)
+
+                self.assertEqual(entry["verdict"], expected)
+                self.assertIn(f"| Change | {change} |", self.comment(entry))
+
+    def test_the_change_shown_never_overstates_the_move(self):
+        """12 against 10.95 is 9.6% worse: no change, and not shown as the 10% it did not reach."""
+        entry = self.verdict("10.95")
+
+        self.assertEqual(entry["verdict"], "no change")
+        self.assertIn("| Change | +9% |", self.comment(entry))
+
+    def test_the_comment_is_a_fixed_block_and_one_fixed_sentence(self):
+        entry = self.verdict(10, mergeCommit={"oid": "abc1234def"})
+
+        self.assertEqual(entry["signal"], list(BASH_PROMPTS))
+        self.assertEqual(entry["merge_commit"], "abc1234def")
+        self.assertEqual(entry["comment_file"], str(self.out / "verdict-7.md"))
+        self.assertEqual(
+            self.comment(entry).splitlines(),
+            [
+                "<!-- usage-review:verdict -->",
+                "",
+                "| Field | Value |",
+                "| --- | --- |",
+                "| Verdict | worse |",
+                "| Signal | efficiency / permission_prompts / by_tool / Bash / count |",
+                "| Baseline | 10 |",
+                "| Now | 12 |",
+                "| Change | +20% |",
+                "| Window | 2026-10-20 until 2026-11-19 (30 days) |",
+                "| Evidence | all projects |",
+                "| Daily model | claude-opus-5-5 (100% of calls) |",
+                "",
+                "<!-- /usage-review:verdict -->",
+                "",
+                "A usage review judged this merged proposal: its signal is at least 10% worse "
+                "than the baseline it recorded. The review proposes reverting the change, "
+                "where a revert can be built and passes the repo's validation.",
+            ],
+        )
+
+    def test_a_row_that_counted_nothing_is_zero(self):
+        """A breakdown lists only what happened, so the best outcome is a row that has gone."""
+        self._sessions[0].attachment(
+            "hook_blocking_error", hookEvent="PostToolUse", hookName="PostToolUse:Edit"
+        )
+        for signal in (
+            "efficiency / permission_prompts / by_tool / Write / count",
+            "efficiency / hook_latency_ms / blocking_errors / PostToolUse:Write / count",
+            "efficiency / context_size_per_call / by_model / claude-haiku-5-5 / calls",
+            "quality_proxies / denied_tool_calls / by_tool / Bash / count",
+            "quality_proxies / denied_tool_calls / by_kind / permission-rule",
+        ):
+            with self.subTest(signal=signal):
+                entry = self.verdict(8, signal=signal)
+
+                self.assertEqual(entry["verdict"], "improved")
+                self.assertIn("| Now | 0 |", self.comment(entry))
+                self.assertIn("| Change | -100% |", self.comment(entry))
+
+    def test_a_figure_that_is_no_longer_in_the_report_is_not_zero(self):
+        for signal in (
+            # A percentile of no calls is not a context of zero tokens.
+            "efficiency / context_size_per_call / by_model / claude-haiku-5-5 / p90",
+            "efficiency / permission_prompts / by_tool / Write / no_such_figure",
+            "efficiency / no_such_signal / count",
+            "efficiency / no_such_signal",
+            "quality_proxies / interruptions / no_such_figure",
+        ):
+            with self.subTest(signal=signal):
+                entry = self.verdict(8, signal=signal)
+
+                self.assertEqual(entry["verdict"], "inconclusive")
+                comment = self.comment(entry)
+                self.assertIn("| Reason | the signal is no longer in the report |", comment)
+                self.assertIn("| Now | n/a |", comment)
+
+    def test_a_window_with_too_few_sessions_does_not_spend_the_verdict(self):
+        report = self.report()
+        figures = json.loads(report.read_text())
+        report.write_text(json.dumps({**figures, "sessions": 9}))
+
+        (entry,) = self.judged(self.record(7, "MERGED", 100), report=report)
+
+        self.assertIsNone(entry["verdict"])
+        self.assertIn("holds 9 sessions, under the evidence bar of 10", entry["note"])
+
+    def test_a_proposal_merged_inside_the_window_is_not_judged_yet(self):
+        """The window starts on 2026-10-20, so only a merge before that day is wholly outside it."""
+        for merged in ("2026-10-20", "2026-11-18"):
+            with self.subTest(merged=merged):
+                entry = self.verdict(10, merged=merged)
+
+                self.assertIsNone(entry["verdict"])
+                self.assertIn(f"not due: merged on {merged}", entry["note"])
+        self.assertFalse(self.out.exists())
+
+    def test_a_proposal_that_already_carries_a_verdict_is_not_judged_again(self):
+        first = self.verdict(10)
+        posted = [{"body": "Looks right to me."}, {"body": self.comment(first)}]
+
+        second = self.verdict(10, comments=posted)
+
+        self.assertEqual((second["verdict"], second["note"]), (None, "already judged"))
+
+    def test_a_comment_that_only_mentions_the_marker_is_not_a_verdict(self):
+        mentions = [
+            {"body": "> <!-- usage-review:verdict -->\n\nWhat posts these?"},
+            {"body": "It looks for `<!-- usage-review:verdict -->` in the comments."},
+        ]
+
+        self.assertEqual(self.verdict(10, comments=mentions)["verdict"], "worse")
+
+    def test_a_model_that_came_into_use_part_way_through_the_window_is_inconclusive(self):
+        """The fixture's 22 calls are all one model's; 15 more by another leave it 59% of them."""
+        switched = self.session("switched")
+        for _ in range(15):
+            switched.call(1000, model="claude-fable-5-2")
+
+        entry = self.verdict(10)
+
+        self.assertEqual(entry["verdict"], "inconclusive")
+        self.assertIn(
+            "| Reason | the share of calls made by claude-opus-5-5 changed from 100% to 59% |",
+            self.comment(entry),
+        )
+
+    def test_a_small_shift_between_models_does_not_stop_a_verdict(self):
+        self.session("helper").call(1000, model="claude-haiku-5-5").call(
+            1000, model="claude-haiku-5-5"
+        )
+
+        self.assertEqual(self.verdict(10)["verdict"], "worse")
+        self.assertEqual(self.verdict(10, share=85)["verdict"], "worse")
+
+    def test_a_change_of_daily_model_makes_the_comparison_inconclusive(self):
+        entry = self.verdict(10, model="claude-fable-5-2")
+
+        self.assertEqual(entry["verdict"], "inconclusive")
+        comment = self.comment(entry)
+        self.assertIn(
+            "| Reason | the daily model changed from claude-fable-5-2 to claude-opus-5-5 |",
+            comment,
+        )
+        self.assertIn("could not be compared", comment)
+
+    def test_a_change_of_evidence_makes_the_comparison_inconclusive(self):
+        entry = self.verdict(10, evidence="this repo")
+
+        self.assertEqual(entry["verdict"], "inconclusive")
+        self.assertIn(
+            "| Reason | the evidence changed from this repo to all projects |", self.comment(entry)
+        )
+
+    def test_a_baseline_that_is_not_a_plain_figure_is_inconclusive_and_not_repeated(self):
+        """A pull-request body can be edited by hand, and its values reach a public comment."""
+        for baseline in ("lots", "inf", "nan", "1e999", "-1", "9" * 400, "<b>12</b>", ""):
+            with self.subTest(baseline=baseline):
+                entry = self.verdict(baseline)
+
+                self.assertEqual(entry["verdict"], "inconclusive")
+                comment = self.comment(entry)
+                self.assertIn("| Baseline | unreadable |", comment)
+                self.assertIn("| Reason | the recorded baseline cannot be read |", comment)
+                self.assertNotIn(f"| {baseline} |", comment)
+                self.assertNotIn("<b>", comment)
+
+    def test_evidence_or_a_model_in_another_form_is_inconclusive_and_not_repeated(self):
+        for fields, reason in (
+            ({"evidence": "<img src=x>"}, "the recorded evidence cannot be read"),
+            (
+                {"evidence": "[all](https://example.invalid)"},
+                "the recorded evidence cannot be read",
+            ),
+            ({"model": "@some-team"}, "the daily models of the two windows cannot be compared"),
+            ({"model": "<details>"}, "the daily models of the two windows cannot be compared"),
+            ({"share": "lots"}, "the daily models of the two windows cannot be compared"),
+        ):
+            with self.subTest(**fields):
+                entry = self.verdict(10, **fields)
+
+                self.assertEqual(entry["verdict"], "inconclusive")
+                comment = self.comment(entry)
+                self.assertIn(f"| Reason | {reason} |", comment)
+                for value in fields.values():
+                    self.assertNotIn(value, comment)
+
+    def test_a_signal_in_a_form_no_report_holds_gets_no_verdict(self):
+        """Its keys become arguments of the commands the skill runs for a revert."""
+        for signal in (
+            "efficiency / tool_failures / by_tool / $(touch canary) / failed",
+            "efficiency / tool_failures / by_tool / `id` / failed",
+            'efficiency / tool_failures / by_tool / "; true / failed',
+            "efficiency / tool_failures / by_tool / <img src=x> / failed",
+            "efficiency / tool_failures / by_tool / @some-team / failed",
+            "window / days",
+            "",
+        ):
+            with self.subTest(signal=signal):
+                (entry,) = self.judged(
+                    {**self.record(7, "MERGED", 10), "body": self.block(Signal=signal, Baseline=-1)}
+                )
+
+                self.assertIsNone(entry["verdict"])
+                self.assertNotIn("signal", entry)
+        self.assertFalse(self.out.exists())
+
+    def test_a_merge_commit_that_is_not_a_commit_id_is_dropped(self):
+        for oid in ("HEAD; true", "--help", 12, None):
+            with self.subTest(oid=oid):
+                self.assertIsNone(self.verdict(10, mergeCommit={"oid": oid})["merge_commit"])
+
+    def test_a_run_over_another_window_length_does_not_spend_the_verdict(self):
+        entry = self.verdict(10, days=60)
+
+        self.assertIsNone(entry["verdict"])
+        self.assertIn("its baseline covers 60 days and this window covers 30", entry["note"])
+
+    def test_an_upstream_watch_proposal_gets_no_verdict(self):
+        entry = self.verdict(10, labels=[{"name": "proposal"}, {"name": "upstream-watch"}])
+
+        self.assertIsNone(entry["verdict"])
+        self.assertIn("upstream-watch", entry["note"])
+        self.assertFalse(self.out.exists())
+
+    def test_a_pull_request_without_a_block_or_not_merged_gets_no_verdict(self):
+        no_block = {"number": 3, "mergedAt": "2026-10-01T00:00:00Z", "body": "A merged change."}
+
+        entries = self.judged(no_block, self.record(4, "CLOSED", 10))
+
+        self.assertEqual([entry["verdict"] for entry in entries], [None, None])
+
+    def test_every_merged_proposal_gets_its_own_entry_in_number_order(self):
+        entries = self.judged(
+            self.record(9, "MERGED", 10),
+            self.record(5, "MERGED", 14),
+            self.record(7, "MERGED", 10, merged="2026-11-01"),
+        )
+
+        self.assertEqual(
+            [(entry["number"], entry["verdict"]) for entry in entries],
+            [(5, "improved"), (7, None), (9, "worse")],
+        )
+        self.assertEqual(
+            sorted(path.name for path in self.out.iterdir()), ["verdict-5.md", "verdict-9.md"]
+        )
+
+    def test_a_comment_left_by_an_earlier_run_is_cleared(self):
+        self.out.mkdir()
+        (self.out / "verdict-3.md").write_text("from a run that stopped early\n")
+
+        self.judged(self.record(7, "MERGED", 10))
+
+        self.assertEqual([path.name for path in self.out.iterdir()], ["verdict-7.md"])
+
+    def test_nothing_from_a_transcript_reaches_a_comment(self):
+        session = self.session("sess-quokka", project="-Users-someone-secret-client")
+        session.prompt("please zebra the thing").tool("mcp__acme-crm__lookup", {"q": "hunter2"})
+
+        comment = self.comment(self.verdict(10))
+
+        for canary in ("zebra", "hunter2", "secret-client", "quokka", "acme-crm", "/Users"):
+            self.assertNotIn(canary, comment)
+
+    def test_a_report_that_may_not_be_published_from_is_refused(self):
+        result = self.in_repo(
+            "verdicts", "--report", self.report(public=False), "--out", self.out, stdin="[]"
+        )
+
+        self.refused(result, "was not made with `signals.py measure --public`")
+
+    def test_anything_but_the_list_of_pull_requests_on_stdin_is_refused(self):
+        for stdin in ("", "{}", "[1]"):
+            with self.subTest(stdin=stdin):
+                self.refused(self.verdicts(stdin=stdin), "stdin is not the list")
 
 
 class ThisRepoTest(unittest.TestCase):
