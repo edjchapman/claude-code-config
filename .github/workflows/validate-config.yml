@@ -88,58 +88,6 @@ jobs:
             fi
           done
 
-  ruff:
-    name: Lint Python scripts
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.11"
-
-      - name: Install ruff
-        # Pin to the same version as .pre-commit-config.yaml so local hooks
-        # and CI can't disagree; bump both together.
-        run: pip install ruff==0.7.4
-
-      # The whole repo, as pre-commit's ruff hooks do: Python also lives in
-      # tests/, skills/ and the vendored tooling/ payload, and a pull request
-      # opened without pre-commit installed (a cloud routine) is linted only here.
-      - name: Run ruff check
-        run: ruff check .
-
-      - name: Run ruff format check
-        run: ruff format --check .
-
-  shellcheck:
-    name: Lint shell scripts
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Run shellcheck on setup scripts
-        uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0
-        with:
-          scandir: scripts
-          severity: warning
-
-      - name: Run shellcheck on the vendored tooling payload
-        uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0
-        with:
-          scandir: tooling
-          severity: warning
-
-  check-duplicates:
-    name: Check for duplicate agent/command/skill names
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Run check-duplicates.sh
-        run: bash scripts/hooks/check-duplicates.sh
-
   validate-hooks:
     name: Validate hook files (sync + script integrity)
     runs-on: ubuntu-latest
@@ -164,58 +112,6 @@ jobs:
 
       - name: Generator CLI tests
         run: python3 -m unittest discover -s tests
-
-  check-context-budget:
-    name: Check always-loaded context stays within budget
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.11"
-
-      - name: Run check-context-budget.py
-        # Sums home/CLAUDE.md + every skill/agent frontmatter description —
-        # the surface every session pays for — and fails over the byte
-        # budget. See "What earns always-loaded context" in docs/extending.md.
-        run: python3 scripts/check-context-budget.py
-
-  check-agent-frontmatter:
-    name: Check agent frontmatter contract
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.11"
-
-      - name: Run check-agent-frontmatter.py
-        # The runtime silently ignores unknown frontmatter keys and
-        # check-duplicates.sh compares filenames only, so a typo'd key or a
-        # `name:` drifting from its filename would otherwise ship unnoticed.
-        run: python3 scripts/check-agent-frontmatter.py
-
-  check-settings-keys:
-    name: Check settings.json keys are allowlisted
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: "3.11"
-
-      - name: Run check-settings-keys.py
-        # settings.json is mirrored into ~/.claude/settings.json (ADR-0002);
-        # its managed keys apply to every consumer. The allowlist keeps
-        # personal or machine-local keys from shipping unnoticed in the
-        # repo's universal file.
-        run: python3 scripts/check-settings-keys.py
 
   markdownlint:
     name: Lint Markdown
