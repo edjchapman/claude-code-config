@@ -1,5 +1,6 @@
-# Dependabot config — only ecosystem in this repo is GitHub Actions pinned
-# in workflow files. No npm/pip/etc lockfiles to track.
+# Dependabot config — two ecosystems: the GitHub Actions pinned in workflow
+# files, and the hook revisions pinned in .pre-commit-config.yaml. No
+# npm/pip/etc lockfiles to track.
 # https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 
 version: 2
@@ -23,6 +24,30 @@ updates:
       # the noise low. Majors stay as individual PRs so the breaking-change
       # context is reviewable in isolation.
       actions-minor-patch:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
+
+  # .pre-commit-config.yaml is the only pin for each linter: CI's
+  # `Run the pre-commit gate` job runs that file, so a bump proposed here is
+  # tested by the same gate it changes.
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/London"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "pre-commit"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      pre-commit-minor-patch:
         applies-to: version-updates
         update-types:
           - "minor"
