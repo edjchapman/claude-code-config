@@ -11,7 +11,6 @@
     "scripts/generate.py",
     "scripts/check-*.py",
     "scripts/lib/",
-    "scripts/hooks/check-duplicates.sh",
     "tests/test_usage_review_*.py"
   ]
 }

@@ -59,7 +59,6 @@ USER_ONLY_SKILLS = frozenset({"ccc-status", "ccc-refinement", "ccc-later", "ccc-
 # both catalogs, so this list is also the source of that sentence.
 NON_HOOK_SCRIPTS = {
     "statusline.sh": "settings.json statusLine.command",
-    "check-duplicates.sh": "pre-commit + CI (not a runtime hook)",
 }
 
 
@@ -190,8 +189,29 @@ def _check_scheduled_project_skills(root: Path) -> None:
             )
 
 
+def _check_name_collisions(root: Path) -> None:
+    """The name-collision invariant: no agent shares its name with a skill.
+
+    An agent is named by its file and a skill by its directory, so nothing
+    stops one name meaning both, and every mention of it would then be
+    ambiguous. Since the `ccc-` prefix on skills, that takes an agent named
+    `ccc-*`. Called from `skills()` because every catalog target reads the
+    skills, while only the README renders agents.
+    """
+    agent_files = {path.stem: path for path in tracked_files(":(glob)agents/*.md", root)}
+    for skill_file in tracked_files(":(glob)skills/*/SKILL.md", root):
+        agent_file = agent_files.get(skill_file.parent.name)
+        if agent_file is not None:
+            raise GenerationError(
+                f"name-collision invariant: agent {agent_file.relative_to(root)} and skill "
+                f"{skill_file.relative_to(root)} share the name '{skill_file.parent.name}' — "
+                f"rename one, so the name means one primitive"
+            )
+
+
 def skills(root: Path) -> list[Skill]:
     _check_scheduled_project_skills(root)
+    _check_name_collisions(root)
     result = []
     for path in tracked_files(":(glob)skills/*/SKILL.md", root):
         meta = _read_meta(path)

@@ -90,13 +90,6 @@ repos:
   # none has a CI job of its own.
   - repo: local
     hooks:
-      - id: check-duplicates
-        name: no agent/skill name collisions
-        entry: scripts/hooks/check-duplicates.sh
-        language: system
-        files: ^(agents/.*\.md|skills/.*/SKILL\.md|scripts/hooks/check-duplicates\.sh)$
-        pass_filenames: false
-
       - id: check-context-budget
         name: always-loaded context within byte budget
         entry: python3 scripts/check-context-budget.py

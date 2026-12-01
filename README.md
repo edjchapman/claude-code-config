@@ -681,7 +681,6 @@ claude-code-config/
     ├── check-attribution.py  # CI: no Claude attribution in a PR's commits or body
     ├── lib/                 # Shared Python helpers (primitives, catalog renderers)
     ├── hooks/               # Hook scripts (annotated with their trigger)
-    │   ├── check-duplicates.sh         # pre-commit + CI (not a runtime hook)
     │   ├── dangerous-cmd-check.sh      # PreToolUse (Bash), PreSkillShellCommand (Bash)
     │   ├── format-on-edit.sh           # PostToolUse (Write|Edit)
     │   ├── iterm2-status.sh            # SessionStart, PostToolUse, PreToolUse, Notification, SessionEnd, UserPromptSubmit, PermissionRequest, Stop, StopFailure, SubagentStop

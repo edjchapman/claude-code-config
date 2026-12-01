@@ -50,9 +50,9 @@ Read [CLAUDE.md](./CLAUDE.md) for the full architecture: how agents, commands, s
 
 Pull requests must pass:
 
-- `pre-commit` — every hook in `.pre-commit-config.yaml`, the same gate as a local commit: formatters, `ruff`, `shellcheck` at warning severity, and the standing checkers (name collisions, context budget, agent frontmatter, settings keys)
+- `pre-commit` — every hook in `.pre-commit-config.yaml`, the same gate as a local commit: formatters, `ruff`, `shellcheck` at warning severity, and the standing checkers (context budget, agent frontmatter, settings keys)
 - `validate-json` — JSON parse + merge dry-run for every template
-- `validate-hooks` — generated regions fresh (`generate.py --check`) and the unit tests
+- `validate-hooks` — generated regions fresh and the declared invariants held, such as no agent sharing a skill's name (`generate.py --check`), plus the unit tests
 - `markdownlint` — `.md` files against `.markdownlint.json`
 - `actionlint` — workflow YAML
 - `lint-pr` — conventional-commits PR title format
