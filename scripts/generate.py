@@ -45,6 +45,8 @@ named error rather than a stale doc:
   style name      settings.json's outputStyle equals the name of a tracked
                   output style (lib/primitives.py); an unmatched value would
                   silently run the default style.
+  name-collision  no tracked agent shares its name with a tracked skill
+                  (lib/primitives.py), so a name means one primitive.
 
 Primitives are enumerated from git-tracked files, so an untracked local-only
 extra is never written into a catalog and staged by pre-commit.
