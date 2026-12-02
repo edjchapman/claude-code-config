@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.4.0](https://github.com/edjchapman/claude-code-config/compare/2.3.0...2.4.0) (2026-12-02)
+
+
+### Features
+
+* **skills:** judge merged usage-review proposals and remind when a review is due ([#250](https://github.com/edjchapman/claude-code-config/issues/250)) ([c0e0d44](https://github.com/edjchapman/claude-code-config/commit/c0e0d44015c03e644cb01804745cee94302ea8a4))
+* **skills:** open usage-review proposals as pull requests in an opted-in repo ([#248](https://github.com/edjchapman/claude-code-config/issues/248)) ([65cdf1b](https://github.com/edjchapman/claude-code-config/commit/65cdf1b77f503abb90ed371f052ee93fbbc26d14))
+
 ## [2.3.0](https://github.com/edjchapman/claude-code-config/compare/2.2.0...2.3.0) (2026-11-30)
 
 
