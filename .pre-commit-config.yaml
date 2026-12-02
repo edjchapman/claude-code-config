@@ -119,7 +119,7 @@ repos:
   # rbubley/mirrors-prettier is the actively-maintained mirror after
   # pre-commit/mirrors-prettier went unmaintained.
   - repo: https://github.com/rbubley/mirrors-prettier
-    rev: v3.3.3
+    rev: v3.10.1
     hooks:
       - id: prettier
         # Pinned: unpinned, pre-commit asks nodeenv for the "latest" Node
