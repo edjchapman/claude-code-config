@@ -80,6 +80,7 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+
 class UserAPITest(APITestCase):
     @classmethod
     def setUpTestData(cls):
@@ -209,9 +210,10 @@ npx playwright show-report                       # View report
 ```python
 from unittest.mock import Mock, patch
 
-@patch('myapp.services.external_api')
+
+@patch("myapp.services.external_api")
 def test_with_mock(mock_api):
-    mock_api.return_value = {'data': 'test'}
+    mock_api.return_value = {"data": "test"}
     result = my_function()
     assert result == expected
 ```

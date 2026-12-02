@@ -120,7 +120,6 @@ Wired in [`hooks/hooks.json`](../hooks/hooks.json) — 22 bindings across 14 eve
 
 Not runtime hooks, though they live beside them (declared in `NON_HOOK_SCRIPTS`, `scripts/lib/primitives.py`):
 
-- `scripts/hooks/check-duplicates.sh`: Check for duplicate names across agents/ and skills/ directories — pre-commit + CI (not a runtime hook)
 - `scripts/hooks/statusline.sh`: Status line script for Claude Code — settings.json statusLine.command
 
 <!-- prettier-ignore-end -->

@@ -16,7 +16,7 @@
 repos:
   # ---- General hygiene -----------------------------------------------
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
         # *.md is excluded because trailing double-space is a significant
@@ -39,14 +39,14 @@ repos:
 
   # ---- Shell ---------------------------------------------------------
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.10.0.1
+    rev: v0.11.0.1
     hooks:
       - id: shellcheck
         args: ["--severity=warning"]
 
   # ---- Python --------------------------------------------------------
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.7.4
+    rev: v0.17.6
     hooks:
       - id: ruff
         args: ["--fix"]
@@ -91,13 +91,6 @@ repos:
   # none has a CI job of its own.
   - repo: local
     hooks:
-      - id: check-duplicates
-        name: no agent/skill name collisions
-        entry: scripts/hooks/check-duplicates.sh
-        language: system
-        files: ^(agents/.*\.md|skills/.*/SKILL\.md|scripts/hooks/check-duplicates\.sh)$
-        pass_filenames: false
-
       - id: check-context-budget
         name: always-loaded context within byte budget
         entry: python3 scripts/check-context-budget.py
@@ -126,7 +119,7 @@ repos:
   # rbubley/mirrors-prettier is the actively-maintained mirror after
   # pre-commit/mirrors-prettier went unmaintained.
   - repo: https://github.com/rbubley/mirrors-prettier
-    rev: v3.3.3
+    rev: v3.10.1
     hooks:
       - id: prettier
         # Pinned: unpinned, pre-commit asks nodeenv for the "latest" Node

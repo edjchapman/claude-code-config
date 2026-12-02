@@ -200,6 +200,36 @@ class ReadmeCatalogs(unittest.TestCase):
         check = run_generate(self.root, "--check")
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
 
+    def write_agent(self, name: str) -> None:
+        (self.root / "agents" / f"{name}.md").write_text(
+            f"---\nname: {name}\ndescription: Shares a skill's name.\n---\nbody\n"
+        )
+
+    def test_agent_and_skill_sharing_a_name_is_a_named_error(self) -> None:
+        self.write_agent("dom-skill")
+        stage(self.root)
+        result = run_generate(self.root, "--check")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("name-collision invariant", result.stderr)
+        self.assertIn("agents/dom-skill.md", result.stderr)
+        self.assertIn("skills/dom-skill/SKILL.md", result.stderr)
+
+    def test_name_collision_fails_whichever_target_runs(self) -> None:
+        """Only the readme target renders agents, yet every catalog target enforces it."""
+        self.write_agent("dom-skill")
+        stage(self.root)
+        for target in ("readme", "architecture"):
+            with self.subTest(target=target):
+                result = run_generate(self.root, "--check", "--only", target)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("name-collision invariant", result.stderr)
+
+    def test_untracked_agent_sharing_a_skill_name_is_not_a_collision(self) -> None:
+        """A local-only extra must not fail a check that CI, which never sees it, passes."""
+        self.write_agent("dom-skill")
+        result = run_generate(self.root)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_hand_written_primitive_count_is_a_named_error(self) -> None:
         """No hand-written sentence states a count (issue #114's criterion, asserted)."""
         readme = self.readme().replace(

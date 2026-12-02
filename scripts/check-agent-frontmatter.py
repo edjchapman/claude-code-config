@@ -6,7 +6,8 @@ the Claude Code runtime routes on it, readme_catalogs.py renders it, and
 check-context-budget.py budgets it. Its invariants were previously enforced
 only by convention, so a typo'd key (`permisionMode:`) or a frontmatter
 `name:` drifting from the filename would ship silently — the runtime
-ignores unknown keys, and check-duplicates.sh compares filenames only.
+ignores unknown keys, and the generator's name-collision invariant compares
+file names only.
 
 Checks per agent file:
   - frontmatter exists, with non-empty `name:` and `description:`
