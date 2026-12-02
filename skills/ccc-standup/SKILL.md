@@ -76,9 +76,10 @@ Group results by assignee; summarize each member's tickets moved, key status cha
 - [#123 - Title - Status (merged/open/draft)]
 
 **Jira Tickets**:
-| Ticket | Title | Status | Points |
-|--------|-------|--------|--------|
-| BIL-123 | Implement feature X | In Review | 3 |
+
+| Ticket  | Title               | Status    | Points |
+| ------- | ------------------- | --------- | ------ |
+| BIL-123 | Implement feature X | In Review | 3      |
 
 **Calendar/Meetings** (if available):
 

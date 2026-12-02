@@ -16,7 +16,7 @@
 repos:
   # ---- General hygiene -----------------------------------------------
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
         # *.md is excluded because trailing double-space is a significant
@@ -39,7 +39,7 @@ repos:
 
   # ---- Shell ---------------------------------------------------------
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.10.0.1
+    rev: v0.11.0.1
     hooks:
       - id: shellcheck
         args: ["--severity=warning"]
@@ -119,7 +119,7 @@ repos:
   # rbubley/mirrors-prettier is the actively-maintained mirror after
   # pre-commit/mirrors-prettier went unmaintained.
   - repo: https://github.com/rbubley/mirrors-prettier
-    rev: v3.3.3
+    rev: v3.10.1
     hooks:
       - id: prettier
         # Pinned: unpinned, pre-commit asks nodeenv for the "latest" Node
