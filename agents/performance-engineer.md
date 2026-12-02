@@ -145,23 +145,23 @@ for order in Order.objects.all():
     print(order.user.name)  # Query per order!
 
 # After: Eager loading
-for order in Order.objects.select_related('user').all():
+for order in Order.objects.select_related("user").all():
     print(order.user.name)  # Single query
 
 # For many-to-many
-Order.objects.prefetch_related('items').all()
+Order.objects.prefetch_related("items").all()
 
 # Only fetch needed fields
-Order.objects.only('id', 'total').all()
-Order.objects.defer('large_json_field').all()
+Order.objects.only("id", "total").all()
+Order.objects.defer("large_json_field").all()
 
 # Use exists() instead of count() > 0
-if Order.objects.filter(status='pending').exists():
+if Order.objects.filter(status="pending").exists():
     pass
 
 # Use bulk operations
 Order.objects.bulk_create([...])
-Order.objects.bulk_update([...], ['status'])
+Order.objects.bulk_update([...], ["status"])
 ```
 
 ### 4. Caching Strategies
@@ -185,6 +185,7 @@ def get_user(user_id):
         user = User.objects.get(id=user_id)
         cache.set(cache_key, user, timeout=300)
     return user
+
 
 # Cache invalidation
 def update_user(user_id, data):
@@ -222,6 +223,7 @@ def update_user(user_id, data):
 ```python
 # Locust example
 from locust import HttpUser, task, between
+
 
 class WebsiteUser(HttpUser):
     wait_time = between(1, 5)

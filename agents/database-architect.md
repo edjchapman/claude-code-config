@@ -274,7 +274,7 @@ while True:
         for obj in batch:
             obj.new_field = compute_value(obj)
             obj.migrated = True
-        Model.objects.bulk_update(batch, ['new_field', 'migrated'])
+        Model.objects.bulk_update(batch, ["new_field", "migrated"])
 ```
 
 ### Migration Checklist
