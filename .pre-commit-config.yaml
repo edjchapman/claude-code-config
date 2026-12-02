@@ -1,6 +1,7 @@
 # Pre-commit hooks — fast local fail before CI.
 # Install once with `pre-commit install`; runs on every `git commit`.
-# Update pinned revisions occasionally with `pre-commit autoupdate`.
+# Dependabot proposes bumps to the pinned revisions weekly
+# (.github/dependabot.yml); `pre-commit autoupdate` does the same by hand.
 # https://pre-commit.com/
 #
 # actionlint and markdownlint intentionally live only in CI, not here:
