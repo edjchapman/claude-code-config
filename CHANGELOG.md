@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.0](https://github.com/edjchapman/claude-code-config/compare/2.4.0...2.5.0) (2026-12-03)
+
+
+### Features
+
+* **hooks:** forward iTerm2 status through the newer helper first ([#264](https://github.com/edjchapman/claude-code-config/issues/264)) ([37007fa](https://github.com/edjchapman/claude-code-config/commit/37007fad24d925cd48703ac3842708faa9cacebf))
+
 ## [2.4.0](https://github.com/edjchapman/claude-code-config/compare/2.3.0...2.4.0) (2026-12-02)
 
 
