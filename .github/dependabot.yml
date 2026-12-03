@@ -47,8 +47,11 @@ updates:
       prefix: "chore"
       include: "scope"
     groups:
-      pre-commit-minor-patch:
-        applies-to: version-updates
-        update-types:
-          - "minor"
-          - "patch"
+      # Grouped by name, not by update type as the actions are: Dependabot
+      # gives a hook revision no minor/patch/major level, so an
+      # `update-types` filter drops every bump from the group and each one
+      # arrives as its own PR (#258). One PR a week therefore carries majors
+      # too.
+      pre-commit-hooks:
+        patterns:
+          - "*"
