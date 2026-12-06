@@ -184,7 +184,7 @@ SETTINGS_KEY_GLOSSES = {
     "modelSettings": (
         "Per-model config keyed by model ID (`effortLevel`, `maxEffortLevel`, "
         "`autoCompactWindow`) — Opus 5.5 and Fable 5.2 run at `high` effort and "
-        "auto-compact at 400k tokens"
+        "compact on the model-tuned `auto` window"
     ),
     "syncClaudeAiSkills": (
         "`false` stops skills enabled on claude.ai from syncing into Claude Code "
