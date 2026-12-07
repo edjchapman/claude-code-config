@@ -24,8 +24,14 @@
 #   ./setup-project.sh --dry-run django     # Preview what would be created
 #
 # This script creates a .claude/ directory in your current project with:
-#   - Symlinks to shared agents, skills, and rules
+#   - Symlinks to shared agents, skills, and rules (rules only when this
+#     repo's plugin is enabled: the plugin already provides the other two)
 #   - Generated settings.local.json from merged templates
+#
+# It never deletes a project's own work: a real directory where a symlink
+# goes, and a settings.local.json or .mcp.json that regenerating would change,
+# are moved to <name>.backup.<timestamp>. It refuses to install into this repo
+# itself.
 
 set -e
 
@@ -106,6 +112,110 @@ mcp_types_for() {
   done
 }
 
+# The primitives a project gets by symlink, and the ones an enabled plugin
+# already delivers. resolve_links settles both for the run.
+LINK_ITEMS=(agents skills rules)
+PLUGIN_ITEMS=()
+
+# Whether Claude Code reports this repo's plugin enabled: yes, no, or unknown
+# when it could not be asked. resolve_links sets it.
+PLUGIN_STATE=no
+
+# plugin_enabled — exit 0 when Claude Code reports this repo's plugin enabled,
+# at user scope or for the current directory; 1 when it reports otherwise; 2
+# when it could not be asked (no `claude`, no python3, output that does not
+# parse).
+plugin_enabled() {
+  command -v claude &> /dev/null && command -v python3 &> /dev/null || return 2
+  claude plugin list --json 2> /dev/null \
+    | python3 -c '
+import json, os, sys
+
+try:
+    name = json.load(open(sys.argv[1]))["name"]
+    here = os.path.realpath(sys.argv[2])
+    for entry in json.load(sys.stdin):
+        path = entry.get("projectPath")
+        if (
+            entry.get("enabled") is True
+            and str(entry.get("id", "")).split("@")[0] == name
+            and (entry.get("scope") == "user" or (path and os.path.realpath(path) == here))
+        ):
+            sys.exit(0)
+except Exception:
+    sys.exit(2)
+sys.exit(1)
+' "$REPO_ROOT/.claude-plugin/plugin.json" "$(pwd)"
+}
+
+# With the plugin enabled, agents and skills already reach the project through
+# it, and linking them as well lists every one twice. Rules always link: a
+# plugin cannot ship them. An unknown state links everything, as the script
+# did before it could detect the plugin.
+resolve_links() {
+  local status=0
+  plugin_enabled || status=$?
+  case "$status" in
+    0)
+      PLUGIN_STATE=yes
+      LINK_ITEMS=(rules)
+      PLUGIN_ITEMS=(agents skills)
+      ;;
+    1) PLUGIN_STATE=no ;;
+    *) PLUGIN_STATE=unknown ;;
+  esac
+}
+
+# note_unknown_plugin — say so when the links were chosen without an answer
+# from Claude Code, so a plugin user knows why agents and skills are linked.
+note_unknown_plugin() {
+  if [ "$PLUGIN_STATE" = unknown ]; then
+    echo "Note: Could not ask Claude Code which plugins are enabled (is \`claude\` on your PATH?),"
+    echo "  so agents, skills and rules are all linked. If you use the claude-code-config"
+    echo "  plugin, fix that and re-run to drop the agents and skills links."
+    echo ""
+  fi
+}
+
+# is_setup_link <item> — .claude/<item> is a symlink this script made: it
+# points into this clone, or it dangles because the clone it pointed at has
+# moved. A directory, or a link that resolves elsewhere, is the project's own.
+is_setup_link() {
+  [ -L ".claude/$1" ] || return 1
+  [ "$(readlink ".claude/$1")" = "$REPO_ROOT/$1" ] || [ ! -e ".claude/$1" ]
+}
+
+# generate_file <destination> <command...> — write <command>'s stdout to
+# <destination>. Claude Code and people both edit these files, so the old copy
+# is kept as <destination>.backup.<timestamp> whenever the content differs. An
+# unchanged file is left alone: a routine re-run should not pile up backups.
+# A failed command leaves the existing file as it was.
+generate_file() {
+  local dest="$1" tmp="$1.tmp.$$" backup
+  shift
+  "$@" > "$tmp" || {
+    rm -f "$tmp"
+    exit 1
+  }
+  if [ -f "$dest" ] && ! cmp -s "$tmp" "$dest"; then
+    backup="$dest.backup.$(date +%s)"
+    echo "Backing up existing file: $dest -> $backup"
+    mv "$dest" "$backup"
+  fi
+  mv "$tmp" "$dest"
+}
+
+# in_own_repo — the current directory is this repo, or inside it.
+in_own_repo() {
+  local here repo
+  here="$(pwd -P)"
+  repo="$(cd "$REPO_ROOT" && pwd -P)"
+  case "$here/" in
+    "$repo"/*) return 0 ;;
+  esac
+  return 1
+}
+
 # Each template with the `_description` it carries, read off disk: a list
 # written out by hand here fell seven templates behind the directory.
 # Without python3 the names still print, so --help never fails.
@@ -174,6 +284,13 @@ show_help() {
   echo "  ├── settings.local.json (merged from base + your templates - permissions)"
   echo "  └── .mcp.json           (merged from mcp-templates - MCP server config)"
   echo ""
+  echo "  With the claude-code-config plugin enabled, only rules is linked: the plugin"
+  echo "  already provides agents and skills, and a second copy would list each twice."
+  echo ""
+  echo "  Nothing of yours is deleted: a real directory where a symlink goes, and a"
+  echo "  settings.local.json or .mcp.json that would change, are each moved to"
+  echo "  <name>.backup.<timestamp>. Run it from your project, not from this repo."
+  echo ""
   echo "  Note: .claude/settings.json is NOT symlinked — your global ~/.claude/settings.json"
   echo "  already provides plugins + hooks. A committed .claude/settings.json + .claude/hooks/"
   echo "  (Claude-on-web bootstrap) come from the --tooling payload below."
@@ -208,6 +325,11 @@ if [ "$1" = "--list" ] || [ "$1" = "-l" ]; then
   exit 0
 fi
 
+# Every mode below reports or changes the symlinks, so settle which ones apply.
+if [ $# -gt 0 ]; then
+  resolve_links
+fi
+
 # Handle --status flag
 if [ "$1" = "--status" ] || [ "$1" = "-s" ]; then
   echo "Claude Code Configuration Status"
@@ -215,6 +337,7 @@ if [ "$1" = "--status" ] || [ "$1" = "-s" ]; then
   echo ""
   echo "Current directory: $(pwd)"
   echo ""
+  note_unknown_plugin
 
   if [ ! -d .claude ]; then
     echo "Status: Not configured (no .claude/ directory)"
@@ -225,7 +348,7 @@ if [ "$1" = "--status" ] || [ "$1" = "-s" ]; then
   echo ""
 
   # Check directory symlinks
-  for item in agents skills rules; do
+  for item in "${LINK_ITEMS[@]}"; do
     if [ -L .claude/$item ]; then
       target=$(readlink .claude/$item)
       if [ -d .claude/$item ]; then
@@ -237,6 +360,13 @@ if [ "$1" = "--status" ] || [ "$1" = "-s" ]; then
       echo "? $item (regular directory, not symlink)"
     else
       echo "✗ $item (missing)"
+    fi
+  done
+  for item in "${PLUGIN_ITEMS[@]}"; do
+    if is_setup_link "$item"; then
+      echo "? $item symlink is left over: the plugin provides it (re-run setup to remove it)"
+    else
+      echo "- $item provided by the claude-code-config plugin (not linked)"
     fi
   done
 
@@ -291,9 +421,10 @@ if [ "$1" = "--check" ] || [ "$1" = "-c" ]; then
 
   echo "Checking Claude Code configuration..."
   echo ""
+  note_unknown_plugin
 
   # Check symlinks
-  for item in agents skills rules; do
+  for item in "${LINK_ITEMS[@]}"; do
     if [ -L .claude/$item ]; then
       target=$(readlink .claude/$item)
       if [ -d .claude/$item ]; then
@@ -308,6 +439,14 @@ if [ "$1" = "--check" ] || [ "$1" = "-c" ]; then
     elif [ ! -e .claude/$item ]; then
       echo "✗ $item missing"
       HAS_ISSUES=true
+    fi
+  done
+  for item in "${PLUGIN_ITEMS[@]}"; do
+    if is_setup_link "$item"; then
+      echo "✗ $item symlink is left over: the plugin provides it"
+      HAS_ISSUES=true
+    else
+      echo "- $item provided by the claude-code-config plugin (not linked)"
     fi
   done
 
@@ -423,13 +562,22 @@ if [ "$DRY_RUN" = true ]; then
   echo ""
   echo "Directory: $(pwd)"
   echo ""
+  note_unknown_plugin
   echo "Would create:"
   echo "  .claude/"
-  echo "  ├── agents              -> $REPO_ROOT/agents"
-  echo "  ├── skills              -> $REPO_ROOT/skills"
-  echo "  ├── rules               -> $REPO_ROOT/rules"
+  for item in "${LINK_ITEMS[@]}"; do
+    printf '  ├── %-20s-> %s\n' "$item" "$REPO_ROOT/$item"
+  done
   echo "  ├── settings.local.json"
   echo "  └── .mcp.json (project root)"
+  if [ ${#PLUGIN_ITEMS[@]} -gt 0 ]; then
+    echo ""
+    echo "  Not linked: ${PLUGIN_ITEMS[*]} (the claude-code-config plugin provides them)"
+  fi
+  if in_own_repo; then
+    echo ""
+    echo "  Note: this is the claude-code-config repo itself, so a real run is refused here."
+  fi
   echo ""
   echo "Generated settings.local.json content:"
   echo "---------------------------------------"
@@ -464,6 +612,20 @@ if ! command -v claude &> /dev/null; then
   echo ""
 fi
 
+# This repo's own .claude/skills is a tracked directory of project skills, not
+# a link to replace, and its settings.local.json is a deliberate selection.
+if in_own_repo; then
+  echo "Error: this is the claude-code-config repo itself, not a project:"
+  echo "  $(pwd)"
+  echo ""
+  echo "Run this script from your project's root directory instead."
+  echo "To regenerate this repo's own permissions, run from its root:"
+  echo "  python3 scripts/merge-settings.py settings-templates base <types> > .claude/settings.local.json"
+  exit 1
+fi
+
+note_unknown_plugin
+
 # Create .claude directory in current project
 # Handle existing .claude (file, broken symlink, or symlink to non-directory)
 if [ -L .claude ]; then
@@ -488,19 +650,27 @@ if [ -L .claude/commands ]; then
   rm .claude/commands
 fi
 
-# Remove existing symlinks/directories if they exist (each is recreated below)
-for item in agents skills rules; do
+# Symlink the shared resources. A symlink already there is ours to replace;
+# anything else is the project's own work, so it is moved aside, never deleted.
+for item in "${LINK_ITEMS[@]}"; do
   if [ -L .claude/$item ]; then
     rm .claude/$item
   elif [ -e .claude/$item ]; then
-    rm -rf .claude/$item
+    backup_dir=.claude/$item.backup.$(date +%s)
+    echo "Backing up existing directory: .claude/$item -> $backup_dir"
+    mv .claude/$item "$backup_dir"
   fi
+  ln -s "$REPO_ROOT/$item" .claude/$item
 done
 
-# Create symlinks to shared resources
-ln -s "$REPO_ROOT/agents" .claude/agents
-ln -s "$REPO_ROOT/skills" .claude/skills
-ln -s "$REPO_ROOT/rules" .claude/rules
+# The plugin already provides these. Drop the link an earlier run made; a
+# directory or link of the project's own is not ours to touch.
+for item in "${PLUGIN_ITEMS[@]}"; do
+  if is_setup_link "$item"; then
+    echo "Removing .claude/$item symlink: the claude-code-config plugin provides it"
+    rm .claude/$item
+  fi
+done
 
 # NOTE: .claude/settings.json is intentionally NOT symlinked. The global
 # ~/.claude/settings.json (also -> this repo) already provides plugins + hooks,
@@ -508,7 +678,8 @@ ln -s "$REPO_ROOT/rules" .claude/rules
 # .claude/settings.json (the Claude-on-web bootstrap installed via --tooling).
 
 echo "Generating settings.local.json (base + ${TYPES[*]})..."
-python3 "$SCRIPT_DIR/merge-settings.py" "$TEMPLATES_PATH" base "${TYPES[@]}" > .claude/settings.local.json
+generate_file .claude/settings.local.json \
+  python3 "$SCRIPT_DIR/merge-settings.py" "$TEMPLATES_PATH" base "${TYPES[@]}"
 
 # Generate .mcp.json if mcp-templates directory exists
 if [ -d "$MCP_TEMPLATES_PATH" ]; then
@@ -516,13 +687,8 @@ if [ -d "$MCP_TEMPLATES_PATH" ]; then
   # Only generate if at least one requested type has an MCP template
   mcp_types_for "${TYPES[@]}"
   if [ "$HAS_MCP" = true ]; then
-    # Backup existing .mcp.json if it exists
-    if [ -f .mcp.json ]; then
-      backup_file=.mcp.json.backup.$(date +%s)
-      echo "Backing up existing file: .mcp.json -> $backup_file"
-      mv .mcp.json "$backup_file"
-    fi
-    python3 "$SCRIPT_DIR/merge-mcp.py" "$MCP_TEMPLATES_PATH" "${MCP_TYPES[@]}" > .mcp.json
+    generate_file .mcp.json \
+      python3 "$SCRIPT_DIR/merge-mcp.py" "$MCP_TEMPLATES_PATH" "${MCP_TYPES[@]}"
   else
     echo "  (no MCP templates found for ${TYPES[*]}, skipping .mcp.json)"
   fi
@@ -531,9 +697,12 @@ fi
 echo ""
 echo "Project Claude Code config created!"
 echo ""
-echo "  .claude/agents              -> $REPO_ROOT/agents"
-echo "  .claude/skills              -> $REPO_ROOT/skills"
-echo "  .claude/rules               -> $REPO_ROOT/rules"
+for item in "${LINK_ITEMS[@]}"; do
+  printf '  .claude/%-20s-> %s\n' "$item" "$REPO_ROOT/$item"
+done
+if [ ${#PLUGIN_ITEMS[@]} -gt 0 ]; then
+  echo "  (${PLUGIN_ITEMS[*]} not linked: the claude-code-config plugin provides them)"
+fi
 echo "  .claude/settings.local.json (base + ${TYPES[*]})"
 if [ -f .mcp.json ]; then
   echo "  .mcp.json                   (MCP server config)"

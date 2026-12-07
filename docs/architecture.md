@@ -15,7 +15,11 @@ symlinks `~/.claude/` at the clone that runs it, so a second clone (e.g. an old
 # Global setup (symlinks ~/.claude/agents, skills, rules; mirrors settings.json — ADR-0002)
 <repo>/scripts/setup-global.sh
 
-# Project setup (run from target project directory)
+# Project setup (run from target project directory; refused inside this repo).
+# Links agents, skills and rules — rules only when `claude plugin list` reports
+# this repo's plugin enabled, since the plugin already provides the other two.
+# Both setup scripts move a real directory or changed file aside as
+# <name>.backup.<timestamp> instead of deleting it.
 <repo>/scripts/setup-project.sh <template> [template2...]
 <repo>/scripts/setup-project.sh django --tooling  # + vendor the make-check tooling layer
 <repo>/scripts/setup-project.sh --list       # Show templates

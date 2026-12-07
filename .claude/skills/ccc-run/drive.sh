@@ -147,9 +147,9 @@ cmd_hooks() {
   head_ "statusline.sh (settings statusLine, not a hook)"
   fire statusline.sh '{"model":{"display_name":"Opus"},"context_window":{"used_percentage":42},"pr":{"number":7}}'
   expect_rc "statusline.sh" 0
-  printf '%s' "$FIRE_OUT" | grep -q 'PR #7' \
+  grep -q 'PR #7' <<< "$FIRE_OUT" \
     && ok "reads the PR from the stdin payload" || bad "no PR segment in stdout"
-  printf '%s' "$FIRE_OUT" | grep -q 'Opus' \
+  grep -q 'Opus' <<< "$FIRE_OUT" \
     && ok "renders the model line" || bad "no model line in stdout"
 
   head_ "PostToolUse — format-on-edit.sh"
@@ -228,13 +228,217 @@ run_logged() {
   return 1
 }
 
-# setup_project <dir> <args...> — the project installer, run from <dir>.
+# What the stand-in `claude` reports for `plugin list --json`. The installer
+# asks Claude Code whether this repo's plugin is enabled, so a driver run must
+# not depend on what the operator happens to have installed.
+NO_PLUGINS='[]'
+PLUGIN_ENABLED='[{"id":"claude-code-config@claude-code-config","enabled":true,"scope":"user","projectPath":null}]'
+PLUGIN_DISABLED='[{"id":"claude-code-config@claude-code-config","enabled":false,"scope":"user","projectPath":null}]'
+PLUGIN_UNREADABLE='not json'
+PLUGINS_JSON="$NO_PLUGINS"
+
+# stub_claude — put a stand-in `claude` in the sandbox that answers only
+# `plugin list --json`, from $DRIVE_PLUGINS_JSON.
+stub_claude() {
+  mkdir -p "$SANDBOX/bin"
+  printf '%s\n' \
+    '#!/usr/bin/env bash' \
+    '[ "$*" = "plugin list --json" ] && printf "%s\n" "${DRIVE_PLUGINS_JSON:-[]}"' \
+    'exit 0' > "$SANDBOX/bin/claude"
+  chmod +x "$SANDBOX/bin/claude"
+}
+
+# setup_project <dir> <args...> — the project installer, run from <dir>,
+# seeing the stand-in `claude` and the current $PLUGINS_JSON.
 setup_project() {
-  ( cd "$1" && shift && bash "$REPO_ROOT/scripts/setup-project.sh" "$@" )
+  (
+    cd "$1" && shift \
+      && PATH="$SANDBOX/bin:$PATH" DRIVE_PLUGINS_JSON="$PLUGINS_JSON" \
+        bash "$REPO_ROOT/scripts/setup-project.sh" "$@"
+  )
 }
 
 # is_empty_dir <dir>
 is_empty_dir() { [ -z "$(ls -A "$1")" ]; }
+
+# backup_holds <path> <relative-file> — a "<path>.backup.<timestamp>"
+# directory exists and still holds <relative-file>.
+backup_holds() {
+  local backup
+  for backup in "$1".backup.*; do
+    [ -e "$backup/$2" ] && return 0
+  done
+  return 1
+}
+
+# count_backups <path> — how many "<path>.backup.<timestamp>" siblings exist.
+count_backups() {
+  local backup count=0
+  for backup in "$1".backup.*; do
+    [ -e "$backup" ] && count=$((count + 1))
+  done
+  printf '%s' "$count"
+}
+
+# A real directory or a hand-edited file where an installer wants to write is
+# someone's work: it must be moved aside, never deleted.
+global_backup_scenario() {
+  head_ "setup-global.sh keeps the directories it replaces"
+  local home="$SANDBOX/home-with-own-dirs"
+  mkdir -p "$home/.claude/skills/mine" "$home/.claude/agents"
+  echo "own skill" > "$home/.claude/skills/mine/SKILL.md"
+  echo "own agent" > "$home/.claude/agents/mine.md"
+
+  run_logged "$SANDBOX/global-backup.log" \
+    env HOME="$home" bash "$REPO_ROOT/scripts/setup-global.sh" \
+    && ok "setup-global.sh exited 0 over real directories" \
+    || bad "setup-global.sh failed over real directories"
+  [ -L "$home/.claude/skills" ] && [ -L "$home/.claude/agents" ] \
+    && ok "real directories were replaced by symlinks" \
+    || bad "a real directory was not replaced by a symlink"
+  backup_holds "$home/.claude/skills" "mine/SKILL.md" \
+    && ok "the real skills directory was moved to skills.backup.<timestamp>" \
+    || bad "the real skills directory was DELETED, not backed up"
+  backup_holds "$home/.claude/agents" "mine.md" \
+    && ok "the real agents directory was moved to agents.backup.<timestamp>" \
+    || bad "the real agents directory was DELETED, not backed up"
+}
+
+project_backup_scenario() {
+  head_ "setup-project.sh keeps what it replaces"
+  local proj="$SANDBOX/project-with-own-files"
+  mkdir -p "$proj/.claude/agents"
+  echo "own agent" > "$proj/.claude/agents/own.md"
+  printf '{"permissions":{"allow":["Bash(mine:*)"]}}\n' > "$proj/.claude/settings.local.json"
+  printf '{"mcpServers":{"mine":{"command":"mine"}}}\n' > "$proj/.mcp.json"
+
+  run_logged "$SANDBOX/project-backup.log" setup_project "$proj" python \
+    && ok "setup-project.sh exited 0 over a project's own files" \
+    || bad "setup-project.sh failed over a project's own files"
+  grep -q '"mine"' "$proj"/.mcp.json.backup.* 2> /dev/null \
+    && ok "the hand-edited .mcp.json was kept as a backup" \
+    || bad "the hand-edited .mcp.json was overwritten with no backup"
+  backup_holds "$proj/.claude/agents" "own.md" \
+    && ok "the project's real agents directory was moved to agents.backup.<timestamp>" \
+    || bad "the project's real agents directory was DELETED, not backed up"
+  grep -q 'Bash(mine:\*)' "$proj/.claude"/settings.local.json.backup.* 2> /dev/null \
+    && ok "the hand-edited settings.local.json was kept as a backup" \
+    || bad "the hand-edited settings.local.json was overwritten with no backup"
+
+  run_logged "$SANDBOX/project-backup-rerun.log" setup_project "$proj" python \
+    && ok "re-running setup-project.sh exited 0" \
+    || bad "re-running setup-project.sh failed"
+  [ "$(count_backups "$proj/.claude/settings.local.json")" = "1" ] \
+    && ok "an unchanged settings.local.json is not backed up again" \
+    || bad "a re-run left $(count_backups "$proj/.claude/settings.local.json") settings backups, expected 1"
+  # Both halves matter: a second backup is clutter, and one written in the
+  # same second as the first would overwrite the only copy of the original.
+  [ "$(count_backups "$proj/.mcp.json")" = "1" ] && grep -q '"mine"' "$proj"/.mcp.json.backup.* 2> /dev/null \
+    && ok "an unchanged .mcp.json is not backed up again" \
+    || bad "a re-run backed up an unchanged .mcp.json, or lost the original backup"
+}
+
+# The installer must refuse to install into its own repo: there .claude/skills
+# is a tracked directory of project skills, not a link to replace. Run against
+# a copy, so a missing guard wrecks the sandbox and not this checkout.
+own_repo_scenario() {
+  head_ "setup-project.sh refuses to install into the config repo"
+  local copy="$SANDBOX/config-copy" item
+  mkdir -p "$copy/.claude/skills/own" "$copy/docs"
+  for item in scripts agents skills rules settings-templates mcp-templates .claude-plugin; do
+    cp -R "$REPO_ROOT/$item" "$copy/$item"
+  done
+  echo "project skill" > "$copy/.claude/skills/own/SKILL.md"
+
+  if (cd "$copy" && bash scripts/setup-project.sh python) > "$SANDBOX/own-repo.log" 2>&1; then
+    bad "setup-project.sh installed into the config repo's root"
+  else
+    ok "setup-project.sh exits non-zero from the config repo's root"
+  fi
+  [ -f "$copy/.claude/skills/own/SKILL.md" ] && [ ! -L "$copy/.claude/skills" ] \
+    && ok "the repo's own .claude/skills is untouched" \
+    || bad "the repo's own .claude/skills was replaced"
+  if (cd "$copy/docs" && bash ../scripts/setup-project.sh python) > "$SANDBOX/own-repo-sub.log" 2>&1; then
+    bad "setup-project.sh installed into a subdirectory of the config repo"
+  else
+    ok "setup-project.sh exits non-zero from a subdirectory of the config repo"
+  fi
+  (cd "$copy" && bash scripts/setup-project.sh --dry-run python) > "$SANDBOX/own-repo-dry.log" 2>&1 \
+    && ok "--dry-run still works from the config repo" \
+    || bad "--dry-run was refused from the config repo"
+}
+
+# With the plugin enabled, agents and skills already reach the project through
+# the plugin, so linking them again lists each one twice. Rules are the one
+# thing a plugin cannot ship.
+plugin_scenario() {
+  head_ "setup-project.sh with the plugin enabled (stand-in claude)"
+  local fresh="$SANDBOX/plugin-fresh" linked="$SANDBOX/plugin-relinked"
+  local own="$SANDBOX/plugin-own-agents" off="$SANDBOX/plugin-disabled"
+  mkdir -p "$fresh" "$linked" "$own/.claude/agents" "$off"
+  echo "own agent" > "$own/.claude/agents/own.md"
+
+  PLUGINS_JSON="$PLUGIN_ENABLED"
+  run_logged "$SANDBOX/plugin-fresh.log" setup_project "$fresh" python \
+    && ok "setup-project.sh python" \
+    || bad "setup-project.sh python failed"
+  [ -L "$fresh/.claude/rules" ] && [ -d "$fresh/.claude/rules" ] \
+    && ok "rules are linked: a plugin cannot ship them" \
+    || bad "rules were not linked"
+  [ ! -e "$fresh/.claude/agents" ] && [ ! -e "$fresh/.claude/skills" ] \
+    && ok "agents and skills are not linked a second time" \
+    || bad "agents or skills were linked although the plugin provides them"
+  run_logged "$SANDBOX/plugin-check.log" setup_project "$fresh" --check python \
+    && ok "--check passes without the agents and skills links" \
+    || bad "--check reports a problem for a plugin install"
+
+  PLUGINS_JSON="$NO_PLUGINS"
+  run_logged "$SANDBOX/plugin-before.log" setup_project "$linked" python \
+    || bad "setup-project.sh python failed before the plugin was enabled"
+  PLUGINS_JSON="$PLUGIN_ENABLED"
+  run_logged "$SANDBOX/plugin-after.log" setup_project "$linked" python \
+    || bad "setup-project.sh python failed after the plugin was enabled"
+  [ ! -e "$linked/.claude/agents" ] && [ ! -e "$linked/.claude/skills" ] && [ -L "$linked/.claude/rules" ] \
+    && ok "links left by an earlier install are removed once the plugin is enabled" \
+    || bad "stale agents or skills links survived enabling the plugin"
+
+  run_logged "$SANDBOX/plugin-own.log" setup_project "$own" python \
+    || bad "setup-project.sh python failed over a project's own agents"
+  [ -f "$own/.claude/agents/own.md" ] && [ "$(count_backups "$own/.claude/agents")" = "0" ] \
+    && ok "a project's own agents directory is left alone" \
+    || bad "a project's own agents directory was moved or removed"
+
+  # A clone that has since moved leaves links pointing at the old path.
+  local moved="$SANDBOX/plugin-moved-clone"
+  mkdir -p "$moved/.claude"
+  ln -s "$SANDBOX/old-clone/agents" "$moved/.claude/agents"
+  run_logged "$SANDBOX/plugin-moved.log" setup_project "$moved" python \
+    || bad "setup-project.sh python failed over a dangling agents link"
+  [ ! -L "$moved/.claude/agents" ] \
+    && ok "a dangling link left by a moved clone is removed" \
+    || bad "a dangling agents link survived"
+
+  PLUGINS_JSON="$PLUGIN_DISABLED"
+  run_logged "$SANDBOX/plugin-disabled.log" setup_project "$off" python \
+    || bad "setup-project.sh python failed with the plugin disabled"
+  [ -L "$off/.claude/agents" ] && [ -L "$off/.claude/skills" ] \
+    && ok "a disabled plugin still gets the agents and skills links" \
+    || bad "a disabled plugin lost the agents and skills links"
+
+  # Claude Code could not be asked: link everything, and say so.
+  local unknown="$SANDBOX/plugin-unknown"
+  mkdir -p "$unknown"
+  PLUGINS_JSON="$PLUGIN_UNREADABLE"
+  run_logged "$SANDBOX/plugin-unknown.log" setup_project "$unknown" python \
+    || bad "setup-project.sh python failed when the plugin list was unreadable"
+  [ -L "$unknown/.claude/agents" ] && [ -L "$unknown/.claude/skills" ] && [ -L "$unknown/.claude/rules" ] \
+    && ok "an unreadable plugin list falls back to linking everything" \
+    || bad "an unreadable plugin list left a link missing"
+  grep -q "Could not ask Claude Code" "$SANDBOX/plugin-unknown.log" \
+    && ok "the fallback is reported, not silent" \
+    || bad "the fallback to linking everything was silent"
+  PLUGINS_JSON="$NO_PLUGINS"
+}
 
 # project_scenario <template> <mcp|no-mcp> — a real install into a fresh
 # project, --check straight after it, then --dry-run into a second, empty one.
@@ -286,6 +490,7 @@ project_scenario() {
 
 cmd_install() {
   make_sandbox
+  stub_claude
   head_ "setup-global.sh (sandboxed HOME)"
   # Tilde expansion follows $HOME, so the whole installer lands in the sandbox.
   run_logged "$SANDBOX/global.log" bash "$REPO_ROOT/scripts/setup-global.sh" \
@@ -307,6 +512,11 @@ cmd_install() {
   project_scenario python mcp
   project_scenario django mcp
   project_scenario docker no-mcp
+
+  global_backup_scenario
+  project_backup_scenario
+  own_repo_scenario
+  plugin_scenario
 
   head_ "install-tooling.sh --dry-run (throwaway project)"
   local tooling="$SANDBOX/project-tooling"

@@ -40,13 +40,13 @@ bash .claude/skills/ccc-run/drive.sh install   # sandboxed installers (also a CI
 bash .claude/skills/ccc-run/drive.sh all       # all of the above
 ```
 
-`install` runs the global installer, then the project installer for three templates (`python` and `django` have an MCP config, `docker` has none): a real run, `--check` straight after it, and `--dry-run` into an empty directory that must stay empty. It ends with `install-tooling.sh --dry-run`.
+`install` runs the global installer, then the project installer for three templates (`python` and `django` have an MCP config, `docker` has none): a real run, `--check` straight after it, and `--dry-run` into an empty directory that must stay empty. It then asserts the installers' safety rules: a real directory, or a `settings.local.json` or `.mcp.json` that would change, is moved to `<name>.backup.<timestamp>`, never deleted; the project installer refuses to run inside a copy of this repo; with the plugin reported as enabled it links only `rules`; and when the plugin list cannot be read it links everything and says so. A stand-in `claude` on the sandbox `PATH` answers `plugin list --json`, so the result does not depend on the plugins you have installed. It ends with `install-tooling.sh --dry-run`.
 
 A clean `all` run reports:
 
 ```
 == Summary
-  pass=58 fail=0 skip=1
+  pass=83 fail=0 skip=1
 ```
 
 The one skip is `notify-attention.sh` (fires a real desktop banner). Opt in with `DRIVE_NOTIFY=1`. Add `DRIVE_KEEP=1` to keep the sandbox directory and inspect what the hooks wrote.
