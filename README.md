@@ -89,20 +89,14 @@ That is the whole install. For permission templates, continue to [Per-project se
 
 ### Path B — Global mode
 
-> [!CAUTION]
-> `setup-global.sh` **replaces** `~/.claude/agents`, `skills`, `rules`, and `output-styles` with symlinks. A real folder at any of those paths is deleted, not merged — step 1 shows you how to check. An existing `~/.claude/CLAUDE.md` is moved to `CLAUDE.md.backup.<timestamp>`, and `~/.claude/settings.json` is merged: keys this repo manages are overwritten, your own keys (`model`, `permissions`, personal plugins) are kept.
+> [!NOTE]
+> `setup-global.sh` puts symlinks at `~/.claude/agents`, `skills`, `rules`, `output-styles`, and `CLAUDE.md`. **Nothing of yours is deleted:** a real folder or file already at one of those paths is moved beside it as `<name>.backup.<timestamp>`. `~/.claude/settings.json` is merged: keys this repo manages are overwritten, your own keys (`model`, `permissions`, personal plugins) are kept.
 
-**1. Check what will be replaced.**
+**1. Review what you are installing.** Skim [`home/CLAUDE.md`](home/CLAUDE.md), which becomes your global instruction file. It is written for the author's machine, so fork and edit it if it does not fit yours. Then keep a copy of your current settings:
 
 ```bash
-ls -ld ~/.claude/agents ~/.claude/skills ~/.claude/rules ~/.claude/output-styles 2>/dev/null
 cp ~/.claude/settings.json ~/.claude/settings.json.before-ccc 2>/dev/null
 ```
-
-- **Nothing printed, or every line starts with `l`** (a symlink): you are safe to continue.
-- **A line starts with `d`** (a real folder): move it aside first, for example `mv ~/.claude/agents ~/.claude/agents.mine`.
-
-Also skim [`home/CLAUDE.md`](home/CLAUDE.md), which becomes your global instruction file. It is written for the author's machine, so fork and edit it if it does not fit yours.
 
 **2. Clone** to a path with no spaces in it (the hooks locate the repo through that path):
 
@@ -166,15 +160,15 @@ flowchart LR
 
 ### What changes on your machine
 
-| Location                                                      | What it becomes                             | Made by                      |
-| ------------------------------------------------------------- | ------------------------------------------- | ---------------------------- |
-| `~/.claude/{agents,skills,rules,output-styles}`               | Symlinks into the clone                     | `setup-global.sh`            |
-| `~/.claude/CLAUDE.md`                                         | Symlink to `home/CLAUDE.md`                 | `setup-global.sh`            |
-| `~/.claude/settings.json`                                     | Real file: repo keys merged with yours      | `sync-global-settings.py`    |
-| `<project>/.claude/{agents,skills,rules}`                     | Symlinks into the clone                     | `setup-project.sh`           |
-| `<project>/.claude/settings.local.json`                       | Generated permissions                       | `setup-project.sh`           |
-| `<project>/.mcp.json`                                         | Generated MCP servers, when a stack has any | `setup-project.sh`           |
-| `<project>/Makefile`, `scripts/`, `.githooks/`, `.github/`, … | Copied files that the project then owns     | `setup-project.sh --tooling` |
+| Location                                                      | What it becomes                                                   | Made by                      |
+| ------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------- |
+| `~/.claude/{agents,skills,rules,output-styles}`               | Symlinks into the clone                                           | `setup-global.sh`            |
+| `~/.claude/CLAUDE.md`                                         | Symlink to `home/CLAUDE.md`                                       | `setup-global.sh`            |
+| `~/.claude/settings.json`                                     | Real file: repo keys merged with yours                            | `sync-global-settings.py`    |
+| `<project>/.claude/{agents,skills,rules}`                     | Symlinks into the clone (`rules` only when the plugin is enabled) | `setup-project.sh`           |
+| `<project>/.claude/settings.local.json`                       | Generated permissions                                             | `setup-project.sh`           |
+| `<project>/.mcp.json`                                         | Generated MCP servers, when a stack has any                       | `setup-project.sh`           |
+| `<project>/Makefile`, `scripts/`, `.githooks/`, `.github/`, … | Copied files that the project then owns                           | `setup-project.sh --tooling` |
 
 `~/.claude/settings.json` is deliberately **not** a symlink, so settings Claude Code writes at runtime never land in this repo ([ADR-0002](docs/adr/0002-mirror-settings-json-instead-of-symlinking.md)). The repo pins no `model`; you keep your account default.
 
@@ -598,8 +592,8 @@ flowchart LR
   mb["mcp-templates:<br/>base + django"] --> mm{{"merge-mcp.py"}} --> j[".mcp.json"]
 ```
 
-> [!WARNING]
-> Run it from **your project's** root, never from inside `claude-code-config` itself. It overwrites `.claude/settings.local.json` and replaces `.claude/agents`, `.claude/skills`, and `.claude/rules` with symlinks — a real folder at one of those paths is deleted. An existing `.mcp.json` is kept as `.mcp.json.backup.<timestamp>`.
+> [!NOTE]
+> Run it from **your project's** root; it refuses to run inside `claude-code-config` itself. **Nothing of the project's is deleted:** a real `.claude/agents`, `skills`, or `rules` folder, and a `settings.local.json` or `.mcp.json` that regenerating would change, are each moved beside the original as `<name>.backup.<timestamp>`.
 
 **1. Preview** — this changes nothing:
 
@@ -631,13 +625,14 @@ A healthy project ends with `All checks passed!`. Run the same command later to 
 .claude/agents
 .claude/skills
 .claude/rules
+.claude/*.backup.*
 ```
 
 **Do commit** `.claude/settings.local.json` if you want the team to share the permission set.
 
 > **Tip — alias it.** Add `alias claude-setup='~/claude-code-config/scripts/setup-project.sh'` to your shell profile, then run `claude-setup django react`.
 
-Plugin users gain the style rules this way, since a plugin cannot ship them. The project links also carry the agents and skills, so those appear both from the plugin and from the project.
+**With the plugin enabled**, the script detects it (through `claude plugin list`) and links only `rules`, which a plugin cannot ship. The plugin already provides the agents and skills, so linking them too would list each one twice; links left by an earlier run are removed. If the script cannot ask (for example `claude` is not on your `PATH`), it says so and links all of them.
 
 ### Project tooling (`--tooling`)
 
@@ -789,7 +784,7 @@ claude plugin marketplace remove claude-code-config
 rm -f ~/.claude/agents ~/.claude/skills ~/.claude/rules ~/.claude/output-styles ~/.claude/CLAUDE.md ~/.claude/commands
 ```
 
-- **Your old `CLAUDE.md`**, if you had one, is at `~/.claude/CLAUDE.md.backup.<timestamp>` — rename it back.
+- **Anything the setup moved aside** is still in `~/.claude/` as `<name>.backup.<timestamp>` (your old `CLAUDE.md`, or a folder of your own agents or skills) — rename it back.
 - **`~/.claude/settings.json` is a real file** holding your personal keys beside the mirrored ones, so do not delete it wholesale. Restore the `settings.json.before-ccc` copy from the quick start, or edit out the keys you no longer want.
 
 **A project:**
@@ -806,16 +801,17 @@ rm .claude/settings.local.json   # optionally, the generated permissions too
 
 ## Troubleshooting
 
-| Symptom                                                          | Cause                                                             | Fix                                                                                                    |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `Error: python3 not found in PATH` or `Python 3.8+ required`     | Python is missing or too old                                      | macOS: `brew install python@3.11`. Ubuntu: `sudo apt install python3`                                  |
-| Agents and skills vanished after moving or renaming the clone    | The symlinks still point at the old path                          | Re-run `setup-global.sh`, and `setup-project.sh` in each project                                       |
-| A session-start warning says `settings.json` has drifted         | The repo's settings changed since the last sync                   | Re-run `setup-global.sh`                                                                               |
-| Hooks fail with "No such file or directory"                      | The clone path contains a space, or `~/.claude/agents` is missing | Move the clone to a path without spaces and re-run `setup-global.sh`                                   |
-| The formatting hook does nothing                                 | A hook only runs when its tool is installed                       | Install `ruff` (Python) or `prettier` (JS, TS, Markdown)                                               |
-| `Error: Unknown template 'x'`                                    | No stack by that name                                             | `setup-project.sh --list`                                                                              |
-| `.claude/skills` in the config repo itself turned into a symlink | `setup-project.sh` was run from inside `claude-code-config`       | `rm .claude/agents .claude/skills .claude/rules && git restore .claude`, then run it from your project |
-| `claude plugin install` finds a different `claude-code-config`   | Another marketplace you added defines a plugin with the same name | Use the scoped form `claude-code-config@claude-code-config` (`plugin@marketplace`)                     |
+| Symptom                                                                          | Cause                                                             | Fix                                                                                |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `Error: python3 not found in PATH` or `Python 3.8+ required`                     | Python is missing or too old                                      | macOS: `brew install python@3.11`. Ubuntu: `sudo apt install python3`              |
+| Agents and skills vanished after moving or renaming the clone                    | The symlinks still point at the old path                          | Re-run `setup-global.sh`, and `setup-project.sh` in each project                   |
+| A session-start warning says `settings.json` has drifted                         | The repo's settings changed since the last sync                   | Re-run `setup-global.sh`                                                           |
+| Hooks fail with "No such file or directory"                                      | The clone path contains a space, or `~/.claude/agents` is missing | Move the clone to a path without spaces and re-run `setup-global.sh`               |
+| The formatting hook does nothing                                                 | A hook only runs when its tool is installed                       | Install `ruff` (Python) or `prettier` (JS, TS, Markdown)                           |
+| `Error: Unknown template 'x'`                                                    | No stack by that name                                             | `setup-project.sh --list`                                                          |
+| `Error: this is the claude-code-config repo itself, not a project`               | `setup-project.sh` was run from inside the clone                  | `cd` to your project's root and run it again                                       |
+| `--check` says agents and skills are "provided by the claude-code-config plugin" | The plugin is enabled, so the project links only `rules`          | Nothing — this is the intended state                                               |
+| `claude plugin install` finds a different `claude-code-config`                   | Another marketplace you added defines a plugin with the same name | Use the scoped form `claude-code-config@claude-code-config` (`plugin@marketplace`) |
 
 Still stuck? [Open an issue](https://github.com/edjchapman/claude-code-config/issues) with the command you ran and its full output.
 

@@ -8,7 +8,8 @@
 # This script creates symlinks in ~/.claude/ pointing to this repo's
 # agents, skills, rules, and output-styles directories, and mirrors
 # settings.json into ~/.claude/settings.json (a real file, not a
-# symlink — ADR-0002).
+# symlink — ADR-0002). A real directory or CLAUDE.md already at one of
+# those paths is moved to <name>.backup.<timestamp>, never deleted.
 
 set -e
 
@@ -71,14 +72,16 @@ if [ -L ~/.claude/commands ]; then
   rm ~/.claude/commands
 fi
 
-# Remove existing symlinks/directories if they exist (each is recreated below)
+# Clear the way for each symlink recreated below. A symlink is ours to remove;
+# anything else there is the user's own work, so it is moved aside, never deleted.
 for item in agents skills rules output-styles; do
   if [ -L ~/.claude/$item ]; then
     echo "Removing existing symlink: ~/.claude/$item"
     rm ~/.claude/$item
   elif [ -e ~/.claude/$item ]; then
-    echo "Removing existing directory: ~/.claude/$item"
-    rm -rf ~/.claude/$item
+    backup_dir=~/.claude/$item.backup.$(date +%s)
+    echo "Backing up existing directory: ~/.claude/$item -> $backup_dir"
+    mv ~/.claude/$item "$backup_dir"
   fi
 done
 

@@ -94,7 +94,8 @@ Inspect before applying: `--list`, `--dry-run <template>`, `--check <template>`,
 
 Commit `.claude/settings.json` and `.claude/hooks/` — the Claude-on-web
 bootstrap needs them in the repo. Ignore only the personal paths:
-`.claude/{agents,skills,rules}`, `.claude/settings.local.json`, `.mcp.json`.
+`.claude/{agents,skills,rules}`, `.claude/settings.local.json`, `.mcp.json`,
+and `.claude/*.backup.*` (what setup moved aside instead of deleting).
 Never blanket-ignore `.claude/`.
 
 ## Order
