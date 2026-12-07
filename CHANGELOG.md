@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.1](https://github.com/edjchapman/claude-code-config/compare/2.5.0...2.5.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **settings:** leave iTerm2's own hook registration alone on sync ([#271](https://github.com/edjchapman/claude-code-config/issues/271)) ([15f351e](https://github.com/edjchapman/claude-code-config/commit/15f351ecae9c9daded1464fe2c49584d105be110))
+
 ## [2.5.0](https://github.com/edjchapman/claude-code-config/compare/2.4.0...2.5.0) (2026-12-03)
 
 
