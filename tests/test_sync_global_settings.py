@@ -46,7 +46,9 @@ def run_sync(source_root: Path, target: Path, *args: str) -> subprocess.Complete
     )
 
 
-class SyncGlobalSettings(unittest.TestCase):
+class SyncCase(unittest.TestCase):
+    """A fixture source root and a home file; holds no tests of its own."""
+
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
@@ -66,6 +68,8 @@ class SyncGlobalSettings(unittest.TestCase):
     def read_target(self) -> dict:
         return json.loads(self.target.read_text())
 
+
+class SyncGlobalSettings(SyncCase):
     def test_managed_keys_mirror_and_personal_keys_survive(self) -> None:
         self.write_target(
             {
@@ -145,6 +149,71 @@ class SyncGlobalSettings(unittest.TestCase):
         self.assertEqual(self.target.read_text(), "{not json")
         check_run = run_sync(self.source_root, self.target, "--check")
         self.assertEqual(check_run.returncode, 0)
+
+
+def group(command: str) -> dict:
+    return {"hooks": [{"type": "command", "command": command}]}
+
+
+REPO_HOOK = group("repo-hook.sh")
+# As iTerm2's installer writes it: the helper's absolute path, quoted.
+ITERM2 = group('"/home/someone/.config/iterm2/it2" handle-agent-hook')
+FOREIGN = group("someone-elses-hook.sh")
+
+
+class Iterm2OwnRegistration(SyncCase):
+    """iTerm2 re-registers its hook after a sync removes it (issue #270)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.write_source({**SOURCE, "hooks": {"Stop": [REPO_HOOK]}})
+
+    def hooks_after_sync(self, home_hooks: dict) -> dict:
+        self.write_target({**SOURCE, "hooks": home_hooks})
+        result = run_sync(self.source_root, self.target)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return self.read_target()["hooks"]
+
+    def test_it_is_neither_drift_nor_rewritten(self) -> None:
+        # On a wired event, and on one the repo does not wire at all.
+        self.write_target(
+            {**SOURCE, "hooks": {"Stop": [REPO_HOOK, ITERM2], "Notification": [ITERM2]}}
+        )
+        before = self.target.read_bytes()
+
+        check = run_sync(self.source_root, self.target, "--check")
+        apply = run_sync(self.source_root, self.target)
+
+        self.assertEqual(check.stdout, "")
+        self.assertIn("already in sync", apply.stdout)
+        self.assertEqual(self.target.read_bytes(), before)
+
+    def test_it_survives_a_sync_that_changes_the_repo_hooks(self) -> None:
+        hooks = self.hooks_after_sync({"Stop": [group("retired.sh"), ITERM2]})
+        self.assertEqual(hooks, {"Stop": [REPO_HOOK, ITERM2]})
+
+    def test_any_other_foreign_hook_is_still_drift_and_still_removed(self) -> None:
+        self.write_target({**SOURCE, "hooks": {"Stop": [REPO_HOOK, FOREIGN, ITERM2]}})
+        check = run_sync(self.source_root, self.target, "--check")
+        self.assertIn("drifted from the repo (hooks)", check.stdout)
+
+        hooks = self.hooks_after_sync({"Stop": [REPO_HOOK, FOREIGN, ITERM2]})
+        self.assertEqual(hooks, {"Stop": [REPO_HOOK, ITERM2]})
+
+    def test_a_group_that_adds_another_command_to_iterm2s_is_not_kept(self) -> None:
+        mixed = {"hooks": [*ITERM2["hooks"], *FOREIGN["hooks"]]}
+        hooks = self.hooks_after_sync({"Stop": [REPO_HOOK, mixed]})
+        self.assertEqual(hooks, {"Stop": [REPO_HOOK]})
+
+    def test_a_lookalike_command_is_not_iterm2s(self) -> None:
+        for command in (
+            "it2 handle-agent-hook",
+            '"/home/someone/.config/iterm2/it2" handle-agent-hook && other.sh',
+            "/home/someone/.config/other/it2 handle-agent-hook",
+        ):
+            with self.subTest(command=command):
+                hooks = self.hooks_after_sync({"Stop": [REPO_HOOK, group(command)]})
+                self.assertEqual(hooks, {"Stop": [REPO_HOOK]})
 
 
 if __name__ == "__main__":
