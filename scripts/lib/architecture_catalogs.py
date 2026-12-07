@@ -190,6 +190,10 @@ SETTINGS_KEY_GLOSSES = {
         "`false` stops skills enabled on claude.ai from syncing into Claude Code "
         "and its always-loaded skill listing"
     ),
+    "syncClaudeAiPlugins": (
+        "`false` stops plugins enabled on claude.ai from downloading and loading "
+        "as `<name>@synced` in signed-in sessions"
+    ),
 }
 
 # The topics of the settings reference's index that this config manages. The
@@ -268,7 +272,7 @@ DOCUMENTED_SETTINGS_KEYS = {
     "enabledPlugins": "",
     "extraKnownMarketplaces": "",
     "skillOverrides": "",
-    "syncClaudeAiPlugins": "`false` stops loading and downloading plugins enabled on claude.ai",
+    "syncClaudeAiPlugins": "",
     "syncClaudeAiSkills": "",
     # Agents, sessions, and worktrees
     "agent": "start every session as a named subagent",
