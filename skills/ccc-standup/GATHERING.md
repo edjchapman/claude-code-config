@@ -82,8 +82,9 @@ If any source fails (MCP server unavailable, API error, empty results):
 2. Write the document to the file using the Write tool and confirm the saved path to the user
 
 > Scheduled cloud runs deliver differently: the routine posts the report as a
-> comment on the pinned tracking issue (see CLAUDE.md's Automation section),
-> since cloud sessions can't write local files.
+> comment on the pinned tracking issue (see the Automation section of
+> [`docs/architecture.md`](../../docs/architecture.md)), since cloud sessions
+> can't write local files.
 
 ## Shared Guidelines
 
