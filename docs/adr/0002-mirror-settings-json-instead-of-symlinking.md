@@ -1,6 +1,6 @@
 # ADR-0002: Mirror `settings.json` into `~/.claude/` instead of symlinking it
 
-**Status:** Accepted — 2026-08-20
+**Status:** Accepted — 2026-08-20, revised 2026-12-07 (`hooks` keeps iTerm2's own registration)
 
 ## Context
 
@@ -43,6 +43,15 @@ The repo already reached the same conclusion at project scope:
 - **`enabledPlugins` merges per entry**: repo-declared plugin entries mirror
   exactly (default-offs stay off); entries the repo does not declare —
   personal, account-gated plugins — are preserved.
+- **`hooks` keeps iTerm2's own registration** _(revised 2026-12-07, #270)_:
+  a hook group in the home file whose every command is iTerm2's
+  `it2 handle-agent-hook` is neither removed by a sync nor reported as drift.
+  iTerm2's installer writes that registration into the managed `hooks` key
+  and writes it back after every removal: the 2026-12-02 sync removed ten,
+  and all ten were back within five days. Mirroring them away was therefore a
+  standing drift warning, not a fix. Every other hook group the repo does not
+  carry is still removed, and `iterm2-status.sh` stands down where the
+  registration is present so the helper runs once per event.
 - **Unmanaged keys are never touched**: `model`, `permissions`, and any
   future runtime write live only in the home file.
 - **Drift is warned, never auto-healed**: a SessionStart hook
