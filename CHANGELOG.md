@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.1](https://github.com/edjchapman/claude-code-config/compare/2.6.0...2.6.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **scripts:** stop the installers deleting a user's own files ([#277](https://github.com/edjchapman/claude-code-config/issues/277)) ([4a79c10](https://github.com/edjchapman/claude-code-config/commit/4a79c101ff19133b5790413ae49b2a77577b9bdd))
+
 ## [2.6.0](https://github.com/edjchapman/claude-code-config/compare/2.5.1...2.6.0) (2026-12-07)
 
 
