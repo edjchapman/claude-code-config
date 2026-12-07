@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.6.0](https://github.com/edjchapman/claude-code-config/compare/2.5.1...2.6.0) (2026-12-07)
+
+
+### Features
+
+* **settings:** stop syncing claude.ai plugins into every session ([#268](https://github.com/edjchapman/claude-code-config/issues/268)) ([367edb9](https://github.com/edjchapman/claude-code-config/commit/367edb93b04096f3e8f5adb860664ec008984345))
+
+
+### Bug Fixes
+
+* **hooks:** give the session-end logger five seconds at exit ([#269](https://github.com/edjchapman/claude-code-config/issues/269)) ([6e91fd9](https://github.com/edjchapman/claude-code-config/commit/6e91fd9ca5035373f956b57f7dca8248619e9d28))
+* **skills:** check settings keys against the settings reference page ([#273](https://github.com/edjchapman/claude-code-config/issues/273)) ([672f21b](https://github.com/edjchapman/claude-code-config/commit/672f21b6cec30322c3bfe38f9f94abd6ab79d960))
+
 ## [2.5.1](https://github.com/edjchapman/claude-code-config/compare/2.5.0...2.5.1) (2026-12-07)
 
 
