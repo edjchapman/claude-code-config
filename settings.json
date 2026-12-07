@@ -271,6 +271,7 @@
   "tui": "fullscreen",
   "autoMemoryEnabled": true,
   "syncClaudeAiSkills": false,
+  "syncClaudeAiPlugins": false,
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true
 }

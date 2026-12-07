@@ -34,6 +34,8 @@ ALLOWED_KEYS = {
     "modelSettings",
     # claude.ai-synced skills cost ~3k tokens of listing in every session.
     "syncClaudeAiSkills",
+    # claude.ai-synced plugins load as <name>@synced in every signed-in session.
+    "syncClaudeAiPlugins",
 }
 
 # Tombstones: keys the repo once managed and has since retired. A sync
