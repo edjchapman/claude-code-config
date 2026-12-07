@@ -9,7 +9,7 @@ The sync replaces the symlink (ADR-0002): managed keys mirror the
 repo exactly; every other key in the home file is personal and is never
 touched.
 
-Semantics (strict mirror, one exception):
+Semantics (strict mirror, two exceptions):
 
 - Managed keys — ALLOWED_KEYS plus whatever the repo file carries — take
   the repo's value verbatim. A managed key the repo has dropped is deleted
@@ -18,6 +18,10 @@ Semantics (strict mirror, one exception):
 - ``enabledPlugins`` merges per entry: plugin entries the repo declares
   are mirrored exactly (default-offs stay off), entries the repo does not
   mention (personal, account-gated plugins) are preserved.
+- ``hooks`` keeps iTerm2's own registration: a hook group in the home file
+  whose every command is ``it2 handle-agent-hook`` is neither removed nor
+  reported as drift, because iTerm2 writes it back after every removal
+  (#270). Any other hook group the repo does not carry is still removed.
 - Unmanaged keys (``model``, ``permissions``, future /config writes) are
   never touched.
 
@@ -37,6 +41,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -44,6 +49,10 @@ from typing import NamedTuple
 
 from lib.config_common import REPO_ROOT
 from lib.settings_keys import ALLOWED_KEYS, RETIRED_KEYS
+
+# iTerm2's installer writes the helper's absolute path, quoted. Anchored at
+# both ends of the helper call so a command that merely contains it is not kept.
+ITERM2_OWN_COMMAND = re.compile(r'^(?:"[^"]*|[^"\s]*)/\.config/iterm2/it2"? handle-agent-hook\s*$')
 
 
 class Change(NamedTuple):
@@ -81,6 +90,42 @@ def _drop(mapping: dict, changes: list[Change], key: str) -> None:
     del mapping[key]
 
 
+def _is_iterm2_own(group: object) -> bool:
+    """True for a hook group that holds iTerm2's registration and nothing else."""
+    hooks = group.get("hooks") if isinstance(group, dict) else None
+    if not isinstance(hooks, list) or not hooks:
+        return False
+    return all(
+        isinstance(hook, dict) and ITERM2_OWN_COMMAND.search(str(hook.get("command", "")))
+        for hook in hooks
+    )
+
+
+def _hooks_keeping_iterm2(repo_hooks: object, home_hooks: object) -> object:
+    """The value ``hooks`` should hold: the repo's, plus iTerm2's own groups.
+
+    Returns the home value itself when it already is that, wherever iTerm2
+    placed its groups, so their position never reads as drift.
+    """
+    if not isinstance(repo_hooks, dict) or not isinstance(home_hooks, dict):
+        return repo_hooks
+    mirrored: dict[str, list] = {}
+    own: dict[str, list] = {}
+    for event, groups in home_hooks.items():
+        if not isinstance(groups, list):
+            return repo_hooks
+        kept = [group for group in groups if _is_iterm2_own(group)]
+        rest = [group for group in groups if not _is_iterm2_own(group)]
+        if kept:
+            own[event] = kept
+        if rest:
+            mirrored[event] = rest
+    if mirrored == repo_hooks:
+        return home_hooks
+    events = [*repo_hooks, *(event for event in own if event not in repo_hooks)]
+    return {event: [*repo_hooks.get(event, []), *own.get(event, [])] for event in events}
+
+
 def merge(repo_cfg: dict, home_cfg: dict) -> tuple[dict, list[Change]]:
     """Return (merged home config, list of Changes applied)."""
     merged = dict(home_cfg)
@@ -89,7 +134,10 @@ def merge(repo_cfg: dict, home_cfg: dict) -> tuple[dict, list[Change]]:
     managed = (ALLOWED_KEYS | set(repo_cfg) | RETIRED_KEYS) - {"enabledPlugins"}
     for key in sorted(managed):
         if key in repo_cfg and key not in RETIRED_KEYS:
-            _mirror(merged, changes, key, key, repo_cfg[key])
+            value = repo_cfg[key]
+            if key == "hooks":
+                value = _hooks_keeping_iterm2(value, merged.get(key))
+            _mirror(merged, changes, key, key, value)
         elif key in merged:
             _drop(merged, changes, key)
 

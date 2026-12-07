@@ -39,8 +39,8 @@ In the records listing, an entry with `pull_request.merged_at` set was merged; `
    | Declared set                              | Lives in                               | Reference page                               |
    | ----------------------------------------- | -------------------------------------- | -------------------------------------------- |
    | `DOCUMENTED_EVENTS`, `EVENTS_VERIFIED_ON` | `scripts/lib/architecture_catalogs.py` | `https://code.claude.com/docs/en/hooks.md`    |
-   | `ALLOWED_KEYS`                            | `scripts/lib/settings_keys.py`         | `https://code.claude.com/docs/en/settings.md` |
-   | `SETTINGS_KEY_GLOSSES`                    | `scripts/lib/architecture_catalogs.py` | `https://code.claude.com/docs/en/settings.md` |
+   | `ALLOWED_KEYS`                            | `scripts/lib/settings_keys.py`         | `https://code.claude.com/docs/en/settings-reference.md` |
+   | `SETTINGS_KEY_GLOSSES`                    | `scripts/lib/architecture_catalogs.py` | `https://code.claude.com/docs/en/settings-reference.md` |
    | `DOCUMENTED_SETTINGS_KEYS`                | `scripts/lib/architecture_catalogs.py` | `https://code.claude.com/docs/en/settings-reference.md` |
 
    `DOCUMENTED_SETTINGS_KEYS` is **curated**: the reference documents far more keys than it lists, and that gap is not a finding. Apply the inclusion rule written in the comment above it. Only two things are a refresh there: a key that passes the rule and is missing, and a listed key that no longer passes (removed, deprecated, or made managed-only).

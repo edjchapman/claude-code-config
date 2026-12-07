@@ -5,6 +5,7 @@ throwaway home directory holding stub helpers. The real iTerm2 helpers are
 never run: they would set a status on whichever terminal runs the tests.
 """
 
+import json
 import os
 import pathlib
 import subprocess
@@ -36,14 +37,30 @@ class Iterm2StatusCase(unittest.TestCase):
         helper.write_text(STUB.format(log=self.log, status=status))
         helper.chmod(0o755)
 
-    def fire(self):
+    def fire(self, **env):
+        # The runner's own config directory must not decide a test's outcome.
+        inherited = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
         return subprocess.run(
             [str(HOOK)],
             input=PAYLOAD,
             capture_output=True,
             text=True,
-            env={**os.environ, "HOME": str(self.home)},
+            env={**inherited, "HOME": str(self.home), **env},
         )
+
+    def register(self, command, config_dir=None, escaped_slashes=False):
+        """Write a user settings file holding one Stop hook.
+
+        `escaped_slashes` spells it as iTerm2's installer does (`\\/`); without
+        it the file reads as the sync rewrites it.
+        """
+        config_dir = config_dir or self.home / ".claude"
+        config_dir.mkdir(parents=True, exist_ok=True)
+        hook = {"type": "command", "command": command}
+        text = json.dumps({"hooks": {"Stop": [{"hooks": [hook]}]}}, indent=2)
+        if escaped_slashes:
+            text = text.replace("/", "\\/")
+        (config_dir / "settings.json").write_text(text)
 
     def calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
@@ -103,6 +120,37 @@ class Iterm2StatusCase(unittest.TestCase):
         self.fire()
 
         self.assertEqual(self.calls(), [f"cc-status |{PAYLOAD}"])
+
+    def test_it_stands_down_where_iterm2_has_registered_itself(self):
+        """iTerm2's own registration already reports the event (issue #270)."""
+        self.install("it2")
+        self.install("cc-status")
+        for escaped in (True, False):
+            with self.subTest(escaped_slashes=escaped):
+                self.register(f'"{self.helpers}/it2" handle-agent-hook', escaped_slashes=escaped)
+
+                result = self.fire()
+
+                self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+                self.assertEqual(self.calls(), [])
+
+    def test_the_registration_is_read_from_the_configured_directory(self):
+        self.install("it2")
+        elsewhere = self.home / "elsewhere"
+        self.register(f'"{self.helpers}/it2" handle-agent-hook', config_dir=elsewhere)
+
+        self.fire(CLAUDE_CONFIG_DIR=str(elsewhere))
+
+        self.assertEqual(self.calls(), [])
+
+    def test_a_settings_file_without_the_registration_changes_nothing(self):
+        """The repo's own wiring names this script, never the helper."""
+        self.install("it2")
+        self.register("/somewhere/scripts/hooks/iterm2-status.sh")
+
+        self.fire()
+
+        self.assertEqual(self.calls(), [f"it2 handle-agent-hook|{PAYLOAD}"])
 
 
 if __name__ == "__main__":
