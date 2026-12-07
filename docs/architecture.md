@@ -200,7 +200,7 @@ Beyond plugins and hooks, `settings.json` sets:
 - **`autoMemoryEnabled`**: Auto-memory on/off (platform default `true`)
 - **`syncClaudeAiSkills`**: `false` stops skills enabled on claude.ai from syncing into Claude Code and its always-loaded skill listing
 - **`inputNeededNotifEnabled`**: Push notification when Claude is waiting on you
-- **`agentPushNotifEnabled`**: Push notifications for background agent activity
+- **`agentPushNotifEnabled`**: Push notification when Claude decides one is worth sending
 
 <!-- prettier-ignore-end -->
 <!-- END GENERATED: arch-settings-keys -->
