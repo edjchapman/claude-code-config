@@ -2,11 +2,11 @@
 
 # Claude Code Config
 
+**One repo that sets up [Claude Code](https://claude.ai/code) the same way on every machine and in every project — specialist agents, skills, safety hooks, and composable permission templates.**
+
 [![Validate Config](https://github.com/edjchapman/claude-code-config/actions/workflows/validate-config.yml/badge.svg)](https://github.com/edjchapman/claude-code-config/actions/workflows/validate-config.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-config-d97757.svg)](https://claude.ai/code)
-
-**A single source of truth for [Claude Code](https://claude.ai/code) — reusable agents, skills, hooks, and permission templates that propagate to every project and machine.**
 
 <!-- BEGIN GENERATED: counts -->
 
@@ -17,125 +17,182 @@
 <!-- prettier-ignore-end -->
 <!-- END GENERATED: counts -->
 
-[**📖 Case study →**](https://edwardchapman.co.uk/projects/claude-code-config)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [What's inside](#whats-inside) · [Everyday use](#everyday-use) · [Per-project setup](#per-project-setup) · [Customizing](#customizing) · [Update & uninstall](#update-and-uninstall) · [Troubleshooting](#troubleshooting)
 
 <br/>
 
 ![Composing Django + React permissions into one project with a single command](docs/demo.gif)
 
-<sub><code>setup-project.sh --dry-run django react</code> — two stacks compose into one merged, deny-aware permission set.</sub>
+<sub><code>setup-project.sh --dry-run django react</code> — two stacks compose into one merged, deny-aware permission set. <a href="https://edwardchapman.co.uk/projects/claude-code-config">Read the case study →</a></sub>
 
 </div>
 
 ---
 
-## Contents
+## Quick start
 
-- [🤔 Why This Exists](#-why-this-exists)
-- [🚀 Quick Start](#-quick-start)
-- [🧰 What's Inside](#-whats-inside)
-- [🧭 Choosing & Composing](#-choosing--composing)
-- [🔧 How Setup Works](#-how-setup-works)
-- [🎨 Customization](#-customization)
-- [❓ Troubleshooting](#-troubleshooting)
-- [📋 Requirements](#-requirements)
-- [📚 Project & Docs](#-project--docs)
+Choose **one** install path. Both give you the agents, skills, hooks, and output style.
+
+```mermaid
+flowchart TD
+  start(["I want this config"]) --> q{"Will you edit it, or do you<br/>want the style rules and<br/>shared settings too?"}
+  q -- "No, just use it" --> A["Path A: Plugin<br/>no clone needed"]
+  q -- "Yes" --> B["Path B: Global mode<br/>clone, then setup-global.sh"]
+  A --> p{"Want per-project<br/>permission templates?"}
+  B --> p
+  p -- "Yes" --> S["Per-project setup<br/>setup-project.sh python"]
+  p -- "No" --> done(["Done"])
+  S --> done
+```
+
+|                                                  | Path A — Plugin (recommended) | Path B — Global mode               |
+| ------------------------------------------------ | ----------------------------- | ---------------------------------- |
+| Agents, skills, hooks, output style              | Yes                           | Yes                                |
+| Style rules (`rules/`)                           | No — plugins cannot ship them | Yes                                |
+| Shared `settings.json` (plugins on, status line) | No                            | Yes — mirrored, personal keys kept |
+| Author's global `CLAUDE.md`                      | No                            | Yes — read it first (see step 1)   |
+| Needs a local clone                              | No                            | Yes                                |
+| Updates arrive by                                | `claude plugin update`        | `git pull`                         |
+| Best for                                         | Trying it, or using it as-is  | Forking and customizing            |
+
+### Before you start
+
+| You need             | Check it with       | Needed for                   |
+| -------------------- | ------------------- | ---------------------------- |
+| Claude Code CLI      | `claude --version`  | Both paths                   |
+| Git                  | `git --version`     | Path B and per-project setup |
+| Bash and Python 3.8+ | `python3 --version` | Path B and per-project setup |
+| macOS, Linux, or WSL | —                   | Path B and per-project setup |
+
+On Windows, run everything inside [WSL](https://docs.microsoft.com/en-us/windows/wsl/install); Git Bash is untested, and symlinks made in WSL are invisible to native Windows apps.
+
+### Path A — Plugin
+
+**1. Install.** Run these in a terminal:
+
+```bash
+claude plugin marketplace add edjchapman/claude-code-config
+claude plugin install claude-code-config
+```
+
+Inside a Claude Code session the same commands are `/plugin marketplace add edjchapman/claude-code-config` and `/plugin install claude-code-config`.
+
+**2. Verify.**
+
+```bash
+claude plugin list    # claude-code-config appears, enabled
+```
+
+Then start a **new** session with `claude` and run `/agents`: `bug-resolver` and the other specialists are listed. Type `/ccc` and the skills (`ccc-commit`, `ccc-pr`, …) autocomplete.
+
+That is the whole install. For permission templates, continue to [Per-project setup](#per-project-setup).
+
+### Path B — Global mode
+
+> [!CAUTION]
+> `setup-global.sh` **replaces** `~/.claude/agents`, `skills`, `rules`, and `output-styles` with symlinks. A real folder at any of those paths is deleted, not merged — step 1 shows you how to check. An existing `~/.claude/CLAUDE.md` is moved to `CLAUDE.md.backup.<timestamp>`, and `~/.claude/settings.json` is merged: keys this repo manages are overwritten, your own keys (`model`, `permissions`, personal plugins) are kept.
+
+**1. Check what will be replaced.**
+
+```bash
+ls -ld ~/.claude/agents ~/.claude/skills ~/.claude/rules ~/.claude/output-styles 2>/dev/null
+cp ~/.claude/settings.json ~/.claude/settings.json.before-ccc 2>/dev/null
+```
+
+- **Nothing printed, or every line starts with `l`** (a symlink): you are safe to continue.
+- **A line starts with `d`** (a real folder): move it aside first, for example `mv ~/.claude/agents ~/.claude/agents.mine`.
+
+Also skim [`home/CLAUDE.md`](home/CLAUDE.md), which becomes your global instruction file. It is written for the author's machine, so fork and edit it if it does not fit yours.
+
+**2. Clone** to a path with no spaces in it (the hooks locate the repo through that path):
+
+```bash
+git clone https://github.com/edjchapman/claude-code-config.git ~/claude-code-config
+```
+
+Every command below assumes `~/claude-code-config`. If you cloned elsewhere, substitute your path.
+
+**3. Run the global setup.**
+
+```bash
+~/claude-code-config/scripts/setup-global.sh
+```
+
+It finishes with:
+
+```text
+Global Claude Code config set up successfully!
+
+  ~/.claude/agents          -> /Users/you/claude-code-config/agents
+  ~/.claude/skills          -> /Users/you/claude-code-config/skills
+  ~/.claude/rules           -> /Users/you/claude-code-config/rules
+  ~/.claude/output-styles   -> /Users/you/claude-code-config/output-styles
+  ~/.claude/settings.json   <- mirrored from /Users/you/claude-code-config/settings.json
+  ~/.claude/CLAUDE.md       -> /Users/you/claude-code-config/home/CLAUDE.md
+```
+
+**4. Verify.** Start a **new** session with `claude` and run `/agents`: `bug-resolver` and the other specialists are listed. Type `/ccc` and the skills autocomplete.
+
+The setup is safe to re-run at any time; re-running is also how you apply a settings change. To back out, see [Update and uninstall](#update-and-uninstall).
 
 ---
 
-## 🤔 Why This Exists
+## How it works
 
-Claude Code stores configuration in `~/.claude/` (global) and `.claude/` (per-project). Keeping that consistent across projects and machines is tedious — agents get copied around, commands are duplicated, permission templates drift, and every new machine means manual setup.
-
-This repo fixes that with **one canonical config** that everything else links back to:
-
-- **Symlinks** (agents, skills, rules) so updates propagate everywhere automatically, plus a **mirrored** `settings.json` that a sync keeps fresh ([ADR-0002](docs/adr/0002-mirror-settings-json-instead-of-symlinking.md))
-- **Composable templates** for different project types
-- **Hooks** for auto-formatting, safety checks, and notifications
-- **Skills & rules** for passive domain knowledge and style judgement
-- **Setup scripts** that work on any machine
+Claude Code reads configuration from `~/.claude/` (every project) and `.claude/` (one project). Hand-copying agents, commands, and permission lists between machines and repos makes them drift. This repo is the single canonical copy, and everything else points back at it.
 
 ```mermaid
 flowchart LR
-  repo["claude-code-config<br/>(one canonical repo)"]
-  subgraph Global["~/.claude — global"]
+  repo["claude-code-config<br/>(the one canonical copy)"]
+  subgraph plugin["Path A: plugin"]
+    pl["agents, skills, hooks,<br/>output style"]
+  end
+  subgraph home["Path B: ~/.claude"]
     direction TB
-    a["agents · skills · rules"]
+    links["agents, skills, rules,<br/>output-styles, CLAUDE.md<br/>(symlinks)"]
     set["settings.json<br/>(mirrored real file)"]
   end
-  subgraph Proj[".claude — per-project"]
+  subgraph proj["Each project"]
     direction TB
-    sl["settings.local.json"]
-    mcp[".mcp.json"]
+    pc[".claude/agents, skills, rules<br/>(symlinks)"]
+    sl[".claude/settings.local.json<br/>(generated permissions)"]
+    mcp[".mcp.json<br/>(generated MCP servers)"]
   end
-  repo -- "setup-global.sh<br/>(symlink)" --> a
-  repo -- "sync-global-settings.py<br/>(mirror — ADR-0002)" --> set
-  repo -- "setup-project.sh<br/>(merge templates)" --> Proj
+  repo -- "claude plugin install" --> pl
+  repo -- "setup-global.sh" --> links
+  repo -- "sync-global-settings.py" --> set
+  repo -- "setup-project.sh" --> proj
 ```
 
-One repo links into every machine and composes per-project permissions (template merge). Symlinked directories propagate a change here live; the mirrored `settings.json` applies it on the next sync ([ADR-0002](docs/adr/0002-mirror-settings-json-instead-of-symlinking.md)) — either way, nothing is copied around by hand.
+### What changes on your machine
+
+| Location                                                      | What it becomes                             | Made by                      |
+| ------------------------------------------------------------- | ------------------------------------------- | ---------------------------- |
+| `~/.claude/{agents,skills,rules,output-styles}`               | Symlinks into the clone                     | `setup-global.sh`            |
+| `~/.claude/CLAUDE.md`                                         | Symlink to `home/CLAUDE.md`                 | `setup-global.sh`            |
+| `~/.claude/settings.json`                                     | Real file: repo keys merged with yours      | `sync-global-settings.py`    |
+| `<project>/.claude/{agents,skills,rules}`                     | Symlinks into the clone                     | `setup-project.sh`           |
+| `<project>/.claude/settings.local.json`                       | Generated permissions                       | `setup-project.sh`           |
+| `<project>/.mcp.json`                                         | Generated MCP servers, when a stack has any | `setup-project.sh`           |
+| `<project>/Makefile`, `scripts/`, `.githooks/`, `.github/`, … | Copied files that the project then owns     | `setup-project.sh --tooling` |
+
+`~/.claude/settings.json` is deliberately **not** a symlink, so settings Claude Code writes at runtime never land in this repo ([ADR-0002](docs/adr/0002-mirror-settings-json-instead-of-symlinking.md)). The repo pins no `model`; you keep your account default.
+
+### How a change reaches you
+
+| You change                            | It takes effect                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------- |
+| An agent, skill, rule, or hook script | Immediately in global mode — they are symlinked                                  |
+| `settings.json` or `hooks/hooks.json` | After re-running `setup-global.sh`; a session-start warning tells you it drifted |
+| Anything, when installed as a plugin  | When you update the plugin                                                       |
+| A permission or MCP template          | After re-running `setup-project.sh` in each project; `--check` reports drift     |
+| The tooling layer                     | Never automatically — it was copied, so re-run the install                       |
 
 ---
 
-## 🚀 Quick Start
+## What's inside
 
-There are two ways to consume this repo: as a **plugin** (recommended) or in **global mode** (legacy, still supported). Both modes coexist — hook paths use `${CLAUDE_PLUGIN_ROOT:-<readlink fallback>}`, so they resolve either way.
-
-### Option A — Plugin install (recommended)
-
-```bash
-# From inside Claude Code:
-/plugin marketplace add edjchapman/claude-code-config
-/plugin install claude-code-config
-```
-
-> **How the name resolves:** there is no global plugin registry — `/plugin install` looks the name up only in marketplaces you have added, so after the `marketplace add` above it can only install from this repo. In the unlikely case another added marketplace also defines a `claude-code-config` plugin, use the scoped form: `/plugin install claude-code-config@claude-code-config` (`plugin@marketplace`).
-
-Then add per-project permissions only:
-
-```bash
-cd ~/my-django-project
-~/Development/claude-code-config/scripts/setup-project.sh django   # settings.local.json + .mcp.json
-```
-
-### Option B — Global mode (legacy)
-
-```bash
-# 1. Clone (or fork to customize)
-git clone https://github.com/edjchapman/claude-code-config.git ~/claude-code-config
-
-# 2. Global config (symlinks + settings mirror into ~/.claude/)
-~/Development/claude-code-config/scripts/setup-global.sh
-
-# 3. Project config (from your project directory)
-cd ~/my-django-project
-~/Development/claude-code-config/scripts/setup-project.sh django
-
-# 4. Start Claude Code — agents and skills are now available
-claude
-```
-
-> **Tip — alias it.** Add `alias claude-setup='~/Development/claude-code-config/scripts/setup-project.sh'` to your shell profile, then run `claude-setup django react`.
-
-### Fork or Clone?
-
-| Approach  | When to use                                   |
-| --------- | --------------------------------------------- |
-| **Clone** | Use as-is, or contribute improvements back    |
-| **Fork**  | Customize agents/skills for your own workflow |
-
-Forks can still pull upstream updates:
-
-```bash
-git remote add upstream https://github.com/edjchapman/claude-code-config.git
-git fetch upstream && git merge upstream/main
-```
-
----
-
-## 🧰 What's Inside
-
-Everything falls into two modes — tools you **invoke** and tools that **auto-activate**:
+Everything is either something you **invoke** or something that **activates by itself**:
 
 |             | Active (you invoke)                               | Passive (auto-activates)                                                     |
 | ----------- | ------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -143,7 +200,7 @@ Everything falls into two modes — tools you **invoke** and tools that **auto-a
 | **How**     | `@name`, `/name`, or shell command                | Skills load by description; rules/hooks by file patterns or lifecycle events |
 | **Example** | `@bug-resolver`, `/ccc-commit`, `daily-report.sh` | `ccc-testing-patterns` loads when you write tests                            |
 
-> Some capabilities are now handled by **bundled plugins** rather than custom artifacts: `/review` + `pr-review-toolkit:review-pr` (code review), `feature-dev:code-architect` (implementation blueprints), `/security-review` (security audits).
+Each catalog below is generated from the files on disk, so it cannot go stale. Click a heading's summary line to expand it.
 
 ### Agents
 
@@ -176,7 +233,7 @@ Invoke with `@agent-name`. **inherit** = follows your session model (deep-reason
 
 ### Workflow Skills
 
-Invoke with `/<name>`. Custom commands were merged into skills upstream, so these live in `skills/<name>/SKILL.md` alongside the domain skills (this repo's former `commands/` directory was migrated accordingly). Skills with a "Use when…" clause can also be auto-invoked by Claude from plain English (e.g. "commit my staged work" → `/ccc-commit`); user-only ones set `disable-model-invocation: true`. `/ccc-standup` and `/ccc-eow-review` can additionally be fired by a scheduled routine.
+Invoke with `/<name>`. Skills with a "Use when…" clause can also be auto-invoked by Claude from plain English (e.g. "commit my staged work" → `/ccc-commit`); user-only ones set `disable-model-invocation: true`. `/ccc-standup` and `/ccc-eow-review` can additionally be fired by a scheduled routine. All skills live in `skills/<name>/SKILL.md`.
 
 <details>
 <!-- BEGIN GENERATED: workflow-skills -->
@@ -209,7 +266,7 @@ Invoke with `/<name>`. Custom commands were merged into skills upstream, so thes
 
 ### Domain Skills
 
-Domain knowledge Claude loads automatically based on the conversation — matched from each skill's `description:`, no explicit invocation needed. Skills use the nested layout `skills/<name>/SKILL.md`.
+Domain knowledge Claude loads automatically based on the conversation — matched from each skill's `description:`, no explicit invocation needed.
 
 <details>
 <!-- BEGIN GENERATED: domain-skills -->
@@ -235,7 +292,7 @@ Domain knowledge Claude loads automatically based on the conversation — matche
 
 ### Rules
 
-Path-scoped style judgement (`paths` frontmatter). Skills carry patterns, loaded on relevance; rules carry style judgement, loaded on file match. Neither enforces — enforcement is a hook or a linter, so a rule holds only what a linter cannot say.
+Path-scoped style judgement (`paths` frontmatter), delivered in global mode only. Skills carry patterns, loaded on relevance; rules carry style judgement, loaded on file match. Neither enforces — enforcement is a hook or a linter, so a rule holds only what a linter cannot say.
 
 <details>
 <!-- BEGIN GENERATED: rules -->
@@ -257,7 +314,7 @@ Path-scoped style judgement (`paths` frontmatter). Skills carry patterns, loaded
 
 ### Hooks
 
-Run automatically at lifecycle events. Defined in `hooks/hooks.json` — the source of truth ([ADR-0001](docs/adr/0001-hooks-json-is-the-source-of-truth.md)), spliced into `settings.json` for the global install mode. Scripts live in `scripts/hooks/` and only run when their tools are present (e.g. `ruff`, `prettier`).
+Run automatically at lifecycle events. Defined in `hooks/hooks.json` — the source of truth ([ADR-0001](docs/adr/0001-hooks-json-is-the-source-of-truth.md)), spliced into `settings.json` for global mode. Scripts live in `scripts/hooks/` and only run when their tools are present (e.g. `ruff`, `prettier`).
 
 <details>
 <!-- BEGIN GENERATED: hooks -->
@@ -313,7 +370,7 @@ Time-based workflows run themselves — cloud routines (such as the daily standu
 
 ### Settings Templates
 
-Composable permission sets merged into `settings.local.json`. `base` is always included; `deny` beats `allow` during merge.
+Composable permission sets merged into `settings.local.json` — see [Per-project setup](#per-project-setup) for how to apply them.
 
 <details>
 <!-- BEGIN GENERATED: settings-templates -->
@@ -341,12 +398,6 @@ Composable permission sets merged into `settings.local.json`. `base` is always i
 
 <!-- prettier-ignore-end -->
 <!-- END GENERATED: settings-templates -->
-
-```bash
-setup-project.sh python          # Python project
-setup-project.sh django react    # Full-stack (combine multiple)
-setup-project.sh all             # ALL templates combined
-```
 
 </details>
 
@@ -402,10 +453,10 @@ Headless Claude Code scripts for automation — no interactive session needed.
 Add aliases for quick access:
 
 ```bash
-alias cr='~/Development/claude-code-config/scripts/cli/review-changes.sh'
-alias cpr='~/Development/claude-code-config/scripts/cli/review-pr.sh'
-alias cdr='~/Development/claude-code-config/scripts/cli/daily-report.sh'
-alias cee='~/Development/claude-code-config/scripts/cli/explain-error.sh'
+alias cr='~/claude-code-config/scripts/cli/review-changes.sh'
+alias cpr='~/claude-code-config/scripts/cli/review-pr.sh'
+alias cdr='~/claude-code-config/scripts/cli/daily-report.sh'
+alias cee='~/claude-code-config/scripts/cli/explain-error.sh'
 ```
 
 </details>
@@ -455,7 +506,7 @@ In global mode, override the default per project in `.claude/settings.local.json
 <details>
 <summary><strong>Sandbox</strong> — ships disabled by default</summary>
 
-Sandbox mode constrains Bash execution. It ships **disabled** so the baseline config doesn't change a user's security posture when symlinked into projects:
+Sandbox mode constrains Bash execution. It ships **disabled** so the baseline config doesn't change a user's security posture when installed:
 
 ```json
 "sandbox": { "enabled": false, "autoAllowBashIfSandboxed": false }
@@ -467,12 +518,12 @@ Opt in via local/per-project settings once you've confirmed the boundary is acce
 
 ---
 
-## 🧭 Choosing & Composing
+## Everyday use
 
 ### "I want to…" lookup
 
-<details>
-<summary><strong>Task → tool cheat sheet</strong> — click to expand</summary>
+<details open>
+<summary><strong>Task → tool cheat sheet</strong></summary>
 
 | I want to...                    | Use                               | Why                                                        |
 | ------------------------------- | --------------------------------- | ---------------------------------------------------------- |
@@ -513,123 +564,95 @@ Opt in via local/per-project settings once you've confirmed the boundary is acce
 
 </details>
 
-### Tool depth layers
-
-Some tools overlap intentionally at different depths:
-
-```
-Code review:     /review  →  feature-dev:code-reviewer  →  pr-review-toolkit:code-reviewer  →  /ultrareview
-                 (uncommitted)  (inline, filtered)         (pre-merge audit)                   (multi-agent cloud)
-
-Reporting:       daily-report.sh  →  /ccc-standup  →  /ccc-eow-review
-                 (headless)          (24h)            (full week)
-```
-
 ### Common workflows
 
-<details>
-<summary><strong>Implement a feature</strong></summary>
+| Goal                | Sequence                                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Implement a feature | `feature-dev:code-architect` → write the code → `@test-engineer` → `/review` → `/ccc-commit` → `/ccc-pr`                |
+| Fix a bug           | `@bug-resolver` → apply the fix → `/review` → `/ccc-commit`                                                             |
+| Daily cycle         | `/ccc-standup` → work → `/review` → `/ccc-commit` → `/ccc-pr`                                                           |
+| Review a PR         | `pr-review-toolkit:review-pr`, or `/ultrareview` (multi-agent cloud review, billed), or `review-pr.sh 142` (no session) |
+| End-of-week report  | `/ccc-standup` daily → `/ccc-eow-review` for the week; `daily-report.sh` generates the daily summary headlessly         |
 
-```
-feature-dev:code-architect    # 1. Implementation blueprint (plugin)
-  (you write the code)         # 2. Implement
-@test-engineer                 # 3. Write tests
-/review                        # 4. Quick diff check
-/ccc-commit → /ccc-pr          # 5. Ship it
-```
+### Choosing a depth
 
-</details>
+Some tools overlap on purpose, from lightest to heaviest:
 
-<details>
-<summary><strong>Fix a bug</strong></summary>
-
-```
-@bug-resolver                  # Investigate root cause
-  (you fix the code)           # Apply the fix
-/review → /ccc-commit          # Quick check and commit
-```
-
-</details>
-
-<details>
-<summary><strong>Daily development cycle</strong></summary>
-
-```
-/ccc-standup                   # Generate standup notes
-  (you work)                   # Write code
-/review                        # Quick diff check before committing
-/ccc-commit → /ccc-pr          # Commit and open PR
-```
-
-</details>
-
-<details>
-<summary><strong>Review a PR</strong></summary>
-
-```
-pr-review-toolkit:review-pr    # Bundled plugin: full PR analysis
-/ultrareview                   # ...or deeper: multi-agent cloud review (billed)
-review-pr.sh 142               # ...or headless: no interactive session
-```
-
-</details>
-
-<details>
-<summary><strong>End-of-week reporting</strong></summary>
-
-```
-/ccc-standup                   # Daily: last 24h activity
-/ccc-eow-review                # Weekly: full week across Git, GitHub, and Jira
-daily-report.sh                # Headless: auto-generate daily summary
-```
-
-</details>
+| Job         | Lightest → heaviest                                                                                                                                                  |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Code review | `/review` (uncommitted diff) → `feature-dev:code-reviewer` (inline, filtered) → `pr-review-toolkit:code-reviewer` (pre-merge audit) → `/ultrareview` (cloud, billed) |
+| Reporting   | `daily-report.sh` (headless) → `/ccc-standup` (last 24h) → `/ccc-eow-review` (full week)                                                                             |
 
 ---
 
-## 🔧 How Setup Works
+## Per-project setup
 
-### What gets created
+`setup-project.sh` gives one project a permission set built from stack templates, so Claude stops asking for the commands that stack runs all day. It works with either install path, and it needs the local clone — plugin users run only the `git clone` line from [Path B](#path-b--global-mode).
 
-**Global** (`setup-global.sh`) — in `~/.claude/`:
-
-```
-~/.claude/
-├── agents          -> claude-code-config/agents
-├── skills          -> claude-code-config/skills
-├── rules           -> claude-code-config/rules
-└── settings.json      # real file, mirrored from claude-code-config/settings.json
-```
-
-**Project** (`setup-project.sh`) — in your project:
-
-```
-your-project/
-├── .mcp.json                  # MCP server config (if applicable)
-└── .claude/
-    ├── agents              -> claude-code-config/agents
-    ├── skills              -> claude-code-config/skills
-    ├── rules               -> claude-code-config/rules
-    └── settings.local.json    # generated from templates
+```mermaid
+flowchart LR
+  b["base.json<br/>(always included)"] --> m
+  d["django.json"] --> m
+  r["react.json"] --> m
+  m{{"merge-settings.py<br/>a deny always beats an allow"}} --> s[".claude/settings.local.json"]
+  mb["mcp-templates:<br/>base + django"] --> mm{{"merge-mcp.py"}} --> j[".mcp.json"]
 ```
 
-### Settings files
+> [!WARNING]
+> Run it from **your project's** root, never from inside `claude-code-config` itself. It overwrites `.claude/settings.local.json` and replaces `.claude/agents`, `.claude/skills`, and `.claude/rules` with symlinks — a real folder at one of those paths is deleted. An existing `.mcp.json` is kept as `.mcp.json.backup.<timestamp>`.
 
-- **`settings.json`** (global): plugin enablement, hooks, status line, output style — applies everywhere via a mirrored copy in `~/.claude/settings.json`, kept fresh by `scripts/sync-global-settings.py` (deliberately **not** a symlink, so runtime settings writes never land in this repo — [ADR-0002](docs/adr/0002-mirror-settings-json-instead-of-symlinking.md)). Keys the repo doesn't manage (`model`, `permissions`, personal plugin entries) are yours and survive every sync. It deliberately pins **no** `model` (consumers get their account default; see [`docs/architecture.md`](docs/architecture.md)). `setup-project.sh` does **not** create a per-project copy. A project may still commit its own `.claude/settings.json` for environment-specific hooks (e.g. the Claude-on-web bootstrap from `--tooling`); Claude layers project settings over global.
-- **`settings.local.json`** (generated): permissions — which bash commands and tools Claude can use in your project.
+**1. Preview** — this changes nothing:
+
+```bash
+cd ~/my-project
+~/claude-code-config/scripts/setup-project.sh --list             # available stacks
+~/claude-code-config/scripts/setup-project.sh --dry-run python   # what would be written
+```
+
+**2. Apply.** Name every stack the project uses; `base` is always included.
+
+```bash
+~/claude-code-config/scripts/setup-project.sh python          # one stack
+~/claude-code-config/scripts/setup-project.sh django react    # several, merged
+```
+
+**3. Verify.**
+
+```bash
+~/claude-code-config/scripts/setup-project.sh --check python
+```
+
+A healthy project ends with `All checks passed!`. Run the same command later to detect drift, and re-run step 2 to fix it. `--status` shows what a project currently has.
+
+**4. Tell git what is personal.** Add the symlinks to the project's `.gitignore`:
+
+```gitignore
+# Claude Code symlinks (personal config)
+.claude/agents
+.claude/skills
+.claude/rules
+```
+
+**Do commit** `.claude/settings.local.json` if you want the team to share the permission set.
+
+> **Tip — alias it.** Add `alias claude-setup='~/claude-code-config/scripts/setup-project.sh'` to your shell profile, then run `claude-setup django react`.
+
+Plugin users gain the style rules this way, since a plugin cannot ship them. The project links also carry the agents and skills, so those appear both from the plugin and from the project.
 
 ### Project tooling (`--tooling`)
 
-The Claude layer is symlinked so updates propagate. A project's **hard tooling** — a `make check` quality gate, validators, git hooks, CI workflows, a Claude-on-web bootstrap — can't be symlinked (GitHub Actions only runs workflows physically present in the repo). So `setup-project.sh <type> --tooling` **copies** (vendors) that layer in idempotently — existing files are never clobbered. A project that has deliberately dropped or replaced a payload file lists it in `.tooling-ignore` at its root, one destination-relative path per line, so a later run reports it as ignored instead of silently restoring it.
+The Claude layer is symlinked so updates propagate. A project's **hard tooling** — a `make check` quality gate, validators, git hooks, CI workflows, a Claude-on-web bootstrap — can't be symlinked (GitHub Actions only runs workflows physically present in the repo). So `--tooling` **copies** that layer in. Existing files are never overwritten, and a project lists any payload file it has deliberately dropped in `.tooling-ignore` (one destination-relative path per line) so a later run leaves it alone.
 
 ```bash
-setup-project.sh python --tooling    # Claude layer + tooling layer
-setup-project.sh --tooling           # tooling layer only
-scripts/install-tooling.sh --hooks   # ...equivalently, the helper directly
+setup-project.sh python --tooling               # Claude layer + tooling layer
+setup-project.sh --tooling                      # tooling layer only
+setup-project.sh python --tooling --git-hooks   # ...and activate the copied git hooks
 ```
 
+`--git-hooks` sets a repo-local `core.hooksPath`, which **shadows** any global git-hooks dispatcher you already run, so it is opt-in.
+
 <details>
-<summary><strong>What gets vendored into the project root</strong></summary>
+<summary><strong>What gets copied into the project root</strong></summary>
 
 | Path                                                      | What it is                                                                                                                                                                                                                       |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -644,7 +667,38 @@ The payload lives in [`tooling/`](tooling/); [`scripts/install-tooling.sh`](scri
 
 </details>
 
-### Directory structure
+---
+
+## Customizing
+
+**Clone** to use the config as-is or contribute back; **fork** to shape the agents and skills to your own workflow. A fork still pulls upstream updates:
+
+```bash
+git remote add upstream https://github.com/edjchapman/claude-code-config.git
+git fetch upstream && git merge upstream/main
+```
+
+**Adding an agent** — create `agents/my-agent.md`:
+
+```yaml
+---
+name: my-agent
+description: Brief description for when Claude should use this agent
+model: opus
+---
+## Instructions
+
+Your detailed agent instructions here...
+```
+
+**Adding a skill, hook, or template** — the canonical recipes, each with an exemplar to copy, are in the **Self-Extension Guide** in [`docs/extending.md`](docs/extending.md). In short:
+
+- Domain-knowledge skill → `skills/<name>/SKILL.md` with `description: "<what>. Use when <trigger>."` (loaded by description)
+- User-only workflow skill → same layout, plus `disable-model-invocation: true` (+ optional `argument-hint:`)
+- Permission template → `settings-templates/<stack>.json` (`_source`, `_version`, `permissions.allow/deny`), then `setup-project.sh <stack>`
+- Hook → edit `hooks/hooks.json` only; `settings.json`'s `hooks` block is generated from it
+
+**Personal settings** go straight into `~/.claude/settings.json`. Keys the repo does not manage (`model`, `permissions`, account-gated plugins) survive every sync.
 
 <details>
 <summary><strong>Repository layout</strong></summary>
@@ -707,113 +761,75 @@ claude-code-config/
 
 </details>
 
-### Keeping settings in sync
+---
+
+## Update and uninstall
+
+### Update
+
+| Installed as | Run                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Plugin       | `claude plugin marketplace update claude-code-config`, then `claude plugin update claude-code-config@claude-code-config` |
+| Global mode  | `git -C ~/claude-code-config pull`, then `~/claude-code-config/scripts/setup-global.sh` to apply settings changes        |
+| Each project | `setup-project.sh --check <stacks>`, then re-run without `--check` if it reports drift                                   |
+
+### Uninstall
+
+**Plugin:**
 
 ```bash
-cd ~/my-project
-setup-project.sh --check django   # Check drift + symlinks
-setup-project.sh django           # Regenerate if drifted
+claude plugin uninstall claude-code-config@claude-code-config
+claude plugin marketplace remove claude-code-config
 ```
 
----
-
-## 🎨 Customization
-
-**Adding an agent** — create `agents/my-agent.md`:
-
-```yaml
----
-name: my-agent
-description: Brief description for when Claude should use this agent
-model: opus
----
-## Instructions
-
-Your detailed agent instructions here...
-```
-
-**Adding a skill or template** — the canonical recipes (with exemplar pointers) live in the **Self-Extension Guide** in [`docs/extending.md`](docs/extending.md). In short:
-
-- Domain-knowledge skill → `skills/<name>/SKILL.md` with `description: "<what>. Use when <trigger>."` (loaded by description)
-- User-only workflow skill → same layout, plus `disable-model-invocation: true` (+ optional `argument-hint:`)
-- Permission template → `settings-templates/<stack>.json` (`_source`, `_version`, `permissions.allow/deny`), then `setup-project.sh <stack>`
-
-### Git setup for projects
-
-Add the personal symlinks to your project's `.gitignore`:
-
-```gitignore
-# Claude Code symlinks (personal config)
-.claude/agents
-.claude/skills
-.claude/rules
-.claude/settings.json
-```
-
-**Do commit** `settings.local.json` if you want to share permissions with your team — the symlinks are personal, but the permission set is worth sharing.
-
-### Uninstalling / cleanup
-
-<details>
-<summary><strong>Remove symlinks / move the repo</strong></summary>
+**Global mode** — these remove symlinks only; the clone and your own files are untouched:
 
 ```bash
-# Remove global symlinks (~/.claude/commands only exists on older installs)
-rm -f ~/.claude/agents ~/.claude/commands ~/.claude/skills ~/.claude/rules
-
-# ~/.claude/settings.json is a real file, NOT a symlink (ADR-0002): it holds your
-# personal keys (model pin, permissions) alongside the mirrored repo keys, so
-# don't delete it wholesale — edit out the managed keys if you want them gone.
-
-# Remove from a project (.claude/commands only exists on older installs)
-rm -rf .claude/agents .claude/commands .claude/skills .claude/rules .claude/settings.json
-rm .claude/settings.local.json   # optionally, generated permissions too
-
-# After moving the repo, re-run setups to refresh symlinks
-~/new-location/claude-code-config/scripts/setup-global.sh
-cd ~/my-project && ~/new-location/claude-code-config/scripts/setup-project.sh django
+# ~/.claude/commands only exists on older installs
+rm -f ~/.claude/agents ~/.claude/skills ~/.claude/rules ~/.claude/output-styles ~/.claude/CLAUDE.md ~/.claude/commands
 ```
 
-</details>
+- **Your old `CLAUDE.md`**, if you had one, is at `~/.claude/CLAUDE.md.backup.<timestamp>` — rename it back.
+- **`~/.claude/settings.json` is a real file** holding your personal keys beside the mirrored ones, so do not delete it wholesale. Restore the `settings.json.before-ccc` copy from the quick start, or edit out the keys you no longer want.
 
----
-
-## ❓ Troubleshooting
-
-<details>
-<summary><strong>Common issues</strong></summary>
-
-**Python not found**
+**A project:**
 
 ```bash
-python3 --version  # Need 3.8+
-# macOS: brew install python@3.11   |   Ubuntu: sudo apt install python3
+# .claude/commands only exists on older installs
+rm -f .claude/agents .claude/skills .claude/rules .claude/commands
+rm .claude/settings.local.json   # optionally, the generated permissions too
 ```
 
-**Symlinks broken after moving the repo** — re-run both setups:
-
-```bash
-~/Development/claude-code-config/scripts/setup-global.sh
-cd ~/my-project && ~/Development/claude-code-config/scripts/setup-project.sh django
-```
-
-**"Circular symlink" error** — you're running `setup-project.sh` from inside the config repo. Run it from your actual project directory instead.
-
-</details>
+**Moved the clone?** Re-run `setup-global.sh`, then `setup-project.sh` in each project, from the new location to refresh the symlinks.
 
 ---
 
-## 📋 Requirements
+## Troubleshooting
 
-- Bash shell (macOS, Linux, or WSL on Windows)
-- Python 3.8+
-- [Claude Code CLI](https://claude.ai/code)
+| Symptom                                                          | Cause                                                             | Fix                                                                                                    |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `Error: python3 not found in PATH` or `Python 3.8+ required`     | Python is missing or too old                                      | macOS: `brew install python@3.11`. Ubuntu: `sudo apt install python3`                                  |
+| Agents and skills vanished after moving or renaming the clone    | The symlinks still point at the old path                          | Re-run `setup-global.sh`, and `setup-project.sh` in each project                                       |
+| A session-start warning says `settings.json` has drifted         | The repo's settings changed since the last sync                   | Re-run `setup-global.sh`                                                                               |
+| Hooks fail with "No such file or directory"                      | The clone path contains a space, or `~/.claude/agents` is missing | Move the clone to a path without spaces and re-run `setup-global.sh`                                   |
+| The formatting hook does nothing                                 | A hook only runs when its tool is installed                       | Install `ruff` (Python) or `prettier` (JS, TS, Markdown)                                               |
+| `Error: Unknown template 'x'`                                    | No stack by that name                                             | `setup-project.sh --list`                                                                              |
+| `.claude/skills` in the config repo itself turned into a symlink | `setup-project.sh` was run from inside `claude-code-config`       | `rm .claude/agents .claude/skills .claude/rules && git restore .claude`, then run it from your project |
+| `claude plugin install` finds a different `claude-code-config`   | Another marketplace you added defines a plugin with the same name | Use the scoped form `claude-code-config@claude-code-config` (`plugin@marketplace`)                     |
 
-**Windows:** these scripts need a Unix-like environment. Use [WSL](https://docs.microsoft.com/en-us/windows/wsl/install) (recommended) and run scripts from within it; Git Bash may work but is untested. Note that symlinks created in WSL aren't visible to native Windows apps.
+Still stuck? [Open an issue](https://github.com/edjchapman/claude-code-config/issues) with the command you ran and its full output.
 
 ---
 
-## 📚 Project & Docs
+## Docs and project
+
+| Read                                           | For                                                                         |
+| ---------------------------------------------- | --------------------------------------------------------------------------- |
+| [`docs/architecture.md`](docs/architecture.md) | Full reference: scripts, hook formats, settings keys, templates, automation |
+| [`docs/extending.md`](docs/extending.md)       | Skill vs agent, plugin vs custom, copy-an-exemplar recipes                  |
+| [`docs/usage-review.md`](docs/usage-review.md) | Letting `/ccc-usage-review` open pull requests                              |
+| [`docs/adr/`](docs/adr/)                       | Why things are the way they are (Architecture Decision Records)             |
+| [`CONTEXT.md`](CONTEXT.md)                     | Glossary of the terms used across this repo                                 |
 
 [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [License](LICENSE)
 
