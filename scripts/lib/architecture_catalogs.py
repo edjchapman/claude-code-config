@@ -180,7 +180,7 @@ SETTINGS_KEY_GLOSSES = {
     ),
     "autoMemoryEnabled": "Auto-memory on/off (platform default `true`)",
     "inputNeededNotifEnabled": "Push notification when Claude is waiting on you",
-    "agentPushNotifEnabled": "Push notifications for background agent activity",
+    "agentPushNotifEnabled": "Push notification when Claude decides one is worth sending",
     "modelSettings": (
         "Per-model config keyed by model ID (`effortLevel`, `maxEffortLevel`, "
         "`autoCompactWindow`) — Opus 5.5 and Fable 5.2 run at `high` effort and "
