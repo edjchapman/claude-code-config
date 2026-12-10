@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.2](https://github.com/edjchapman/claude-code-config/compare/2.6.1...2.6.2) (2026-12-10)
+
+
+### Performance Improvements
+
+* **hooks:** run the slowest test file at stop only when the usage review changed ([#279](https://github.com/edjchapman/claude-code-config/issues/279)) ([c5aa430](https://github.com/edjchapman/claude-code-config/commit/c5aa430a2f234d3f16702b5a8c2bc86be5505206))
+
 ## [2.6.1](https://github.com/edjchapman/claude-code-config/compare/2.6.0...2.6.1) (2026-12-07)
 
 
