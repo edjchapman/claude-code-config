@@ -36,6 +36,8 @@ ALLOWED_KEYS = {
     "syncClaudeAiSkills",
     # claude.ai-synced plugins load as <name>@synced in every signed-in session.
     "syncClaudeAiPlugins",
+    # On by default: a 200k+ conversation left idle for an hour is compacted.
+    "idleCompaction",
 }
 
 # Tombstones: keys the repo once managed and has since retired. A sync
