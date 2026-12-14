@@ -270,6 +270,7 @@
   },
   "tui": "fullscreen",
   "autoMemoryEnabled": true,
+  "idleCompaction": false,
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,
   "inputNeededNotifEnabled": true,

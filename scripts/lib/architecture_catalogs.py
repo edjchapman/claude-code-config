@@ -179,6 +179,10 @@ SETTINGS_KEY_GLOSSES = {
         "with virtualized scrollback; `default` is the classic one. Matches `/tui`"
     ),
     "autoMemoryEnabled": "Auto-memory on/off (platform default `true`)",
+    "idleCompaction": (
+        "`false` stops a long conversation being compacted while it sits idle; "
+        "auto-compaction at the window still runs"
+    ),
     "inputNeededNotifEnabled": "Push notification when Claude is waiting on you",
     "agentPushNotifEnabled": "Push notification when Claude decides one is worth sending",
     "modelSettings": (
