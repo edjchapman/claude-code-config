@@ -25,13 +25,13 @@
 #
 # This script creates a .claude/ directory in your current project with:
 #   - Symlinks to shared agents, skills, and rules (rules only when this
-#     repo's plugin is enabled: the plugin already provides the other two)
+#     repo's plugin is enabled: the plugin already provides the other two).
+#     A real directory of the project's own stays, and is not linked.
 #   - Generated settings.local.json from merged templates
 #
-# It never deletes a project's own work: a real directory where a symlink
-# goes, and a settings.local.json or .mcp.json that regenerating would change,
-# are moved to <name>.backup.<timestamp>. It refuses to install into this repo
-# itself.
+# It never deletes a project's own work: a settings.local.json or .mcp.json that
+# regenerating would change is moved to <name>.backup.<timestamp>. It refuses to
+# install into this repo itself.
 
 set -e
 
@@ -112,10 +112,12 @@ mcp_types_for() {
   done
 }
 
-# The primitives a project gets by symlink, and the ones an enabled plugin
-# already delivers. resolve_links settles both for the run.
+# The primitives a project gets by symlink, the ones an enabled plugin already
+# delivers, and the ones the project keeps a directory of its own for.
+# resolve_links settles all three for the run.
 LINK_ITEMS=(agents skills rules)
 PLUGIN_ITEMS=()
+OWN_ITEMS=()
 
 # Whether Claude Code reports this repo's plugin enabled: yes, no, or unknown
 # when it could not be asked. resolve_links sets it.
@@ -152,8 +154,12 @@ sys.exit(1)
 # it, and linking them as well lists every one twice. Rules always link: a
 # plugin cannot ship them. An unknown state links everything, as the script
 # did before it could detect the plugin.
+#
+# A real directory is the project's own and often tracked in its git repo, so it
+# is never swapped for a link: that shows as deleted files there, and sends
+# later edits into this clone.
 resolve_links() {
-  local status=0
+  local status=0 item links=()
   plugin_enabled || status=$?
   case "$status" in
     0)
@@ -164,6 +170,21 @@ resolve_links() {
     1) PLUGIN_STATE=no ;;
     *) PLUGIN_STATE=unknown ;;
   esac
+  for item in "${LINK_ITEMS[@]}"; do
+    if is_own_directory "$item"; then
+      OWN_ITEMS+=("$item")
+    else
+      links+=("$item")
+    fi
+  done
+  LINK_ITEMS=("${links[@]}")
+}
+
+# is_own_directory <item> — .claude/<item> is a real directory in this project.
+# A .claude that is itself a symlink gets replaced, so nothing seen through it
+# counts.
+is_own_directory() {
+  [ ! -L .claude ] && [ ! -L ".claude/$1" ] && [ -d ".claude/$1" ]
 }
 
 # note_unknown_plugin — say so when the links were chosen without an answer
@@ -287,9 +308,10 @@ show_help() {
   echo "  With the claude-code-config plugin enabled, only rules is linked: the plugin"
   echo "  already provides agents and skills, and a second copy would list each twice."
   echo ""
-  echo "  Nothing of yours is deleted: a real directory where a symlink goes, and a"
-  echo "  settings.local.json or .mcp.json that would change, are each moved to"
-  echo "  <name>.backup.<timestamp>. Run it from your project, not from this repo."
+  echo "  Nothing of yours is deleted: a real agents, skills or rules directory stays"
+  echo "  where it is and is not linked, and a settings.local.json or .mcp.json that"
+  echo "  would change is moved to <name>.backup.<timestamp>. Run it from your project,"
+  echo "  not from this repo."
   echo ""
   echo "  Note: .claude/settings.json is NOT symlinked — your global ~/.claude/settings.json"
   echo "  already provides plugins + hooks. A committed .claude/settings.json + .claude/hooks/"
@@ -356,11 +378,12 @@ if [ "$1" = "--status" ] || [ "$1" = "-s" ]; then
       else
         echo "✗ $item -> $target (broken symlink)"
       fi
-    elif [ -d .claude/$item ]; then
-      echo "? $item (regular directory, not symlink)"
     else
       echo "✗ $item (missing)"
     fi
+  done
+  for item in "${OWN_ITEMS[@]}"; do
+    echo "- $item is the project's own directory (not linked)"
   done
   for item in "${PLUGIN_ITEMS[@]}"; do
     if is_setup_link "$item"; then
@@ -433,13 +456,13 @@ if [ "$1" = "--check" ] || [ "$1" = "-c" ]; then
         echo "✗ $item symlink BROKEN -> $target"
         HAS_ISSUES=true
       fi
-    elif [ -d .claude/$item ]; then
-      echo "? $item is a regular directory (expected symlink)"
-      HAS_ISSUES=true
     elif [ ! -e .claude/$item ]; then
       echo "✗ $item missing"
       HAS_ISSUES=true
     fi
+  done
+  for item in "${OWN_ITEMS[@]}"; do
+    echo "- $item is the project's own directory (not linked)"
   done
   for item in "${PLUGIN_ITEMS[@]}"; do
     if is_setup_link "$item"; then
@@ -570,6 +593,10 @@ if [ "$DRY_RUN" = true ]; then
   done
   echo "  ├── settings.local.json"
   echo "  └── .mcp.json (project root)"
+  if [ ${#OWN_ITEMS[@]} -gt 0 ]; then
+    echo ""
+    echo "  Left in place: ${OWN_ITEMS[*]} (the project's own, so not linked)"
+  fi
   if [ ${#PLUGIN_ITEMS[@]} -gt 0 ]; then
     echo ""
     echo "  Not linked: ${PLUGIN_ITEMS[*]} (the claude-code-config plugin provides them)"
@@ -650,15 +677,16 @@ if [ -L .claude/commands ]; then
   rm .claude/commands
 fi
 
-# Symlink the shared resources. A symlink already there is ours to replace;
-# anything else is the project's own work, so it is moved aside, never deleted.
+# Symlink the shared resources. A symlink already there is ours to replace, and
+# resolve_links has taken out the project's own directories. That leaves a stray
+# file, which is moved aside, never deleted.
 for item in "${LINK_ITEMS[@]}"; do
   if [ -L .claude/$item ]; then
     rm .claude/$item
   elif [ -e .claude/$item ]; then
-    backup_dir=.claude/$item.backup.$(date +%s)
-    echo "Backing up existing directory: .claude/$item -> $backup_dir"
-    mv .claude/$item "$backup_dir"
+    backup=.claude/$item.backup.$(date +%s)
+    echo "Backing up existing file: .claude/$item -> $backup"
+    mv .claude/$item "$backup"
   fi
   ln -s "$REPO_ROOT/$item" .claude/$item
 done
@@ -700,6 +728,9 @@ echo ""
 for item in "${LINK_ITEMS[@]}"; do
   printf '  .claude/%-20s-> %s\n' "$item" "$REPO_ROOT/$item"
 done
+if [ ${#OWN_ITEMS[@]} -gt 0 ]; then
+  echo "  (${OWN_ITEMS[*]} left in place: the project's own, so not linked)"
+fi
 if [ ${#PLUGIN_ITEMS[@]} -gt 0 ]; then
   echo "  (${PLUGIN_ITEMS[*]} not linked: the claude-code-config plugin provides them)"
 fi

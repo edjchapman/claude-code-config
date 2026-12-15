@@ -281,7 +281,7 @@ count_backups() {
 }
 
 # A real directory or a hand-edited file where an installer wants to write is
-# someone's work: it must be moved aside, never deleted.
+# someone's work: it must be moved aside or left alone, never deleted.
 global_backup_scenario() {
   head_ "setup-global.sh keeps the directories it replaces"
   local home="$SANDBOX/home-with-own-dirs"
@@ -307,8 +307,7 @@ global_backup_scenario() {
 project_backup_scenario() {
   head_ "setup-project.sh keeps what it replaces"
   local proj="$SANDBOX/project-with-own-files"
-  mkdir -p "$proj/.claude/agents"
-  echo "own agent" > "$proj/.claude/agents/own.md"
+  mkdir -p "$proj/.claude"
   printf '{"permissions":{"allow":["Bash(mine:*)"]}}\n' > "$proj/.claude/settings.local.json"
   printf '{"mcpServers":{"mine":{"command":"mine"}}}\n' > "$proj/.mcp.json"
 
@@ -318,9 +317,6 @@ project_backup_scenario() {
   grep -q '"mine"' "$proj"/.mcp.json.backup.* 2> /dev/null \
     && ok "the hand-edited .mcp.json was kept as a backup" \
     || bad "the hand-edited .mcp.json was overwritten with no backup"
-  backup_holds "$proj/.claude/agents" "own.md" \
-    && ok "the project's real agents directory was moved to agents.backup.<timestamp>" \
-    || bad "the project's real agents directory was DELETED, not backed up"
   grep -q 'Bash(mine:\*)' "$proj/.claude"/settings.local.json.backup.* 2> /dev/null \
     && ok "the hand-edited settings.local.json was kept as a backup" \
     || bad "the hand-edited settings.local.json was overwritten with no backup"
@@ -336,6 +332,52 @@ project_backup_scenario() {
   [ "$(count_backups "$proj/.mcp.json")" = "1" ] && grep -q '"mine"' "$proj"/.mcp.json.backup.* 2> /dev/null \
     && ok "an unchanged .mcp.json is not backed up again" \
     || bad "a re-run backed up an unchanged .mcp.json, or lost the original backup"
+}
+
+# A project's own agents, skills or rules directory is often tracked in its git
+# repo, so swapping a link in shows as deleted files there and sends later edits
+# into this clone. Each one stays put, and the rest are still linked.
+own_directories_scenario() {
+  head_ "setup-project.sh leaves a project's own directories in place"
+  local item other proj
+  for item in agents skills rules; do
+    proj="$SANDBOX/project-own-$item"
+    mkdir -p "$proj/.claude/$item/mine"
+    echo "own" > "$proj/.claude/$item/mine/own.md"
+
+    run_logged "$SANDBOX/own-$item-dry.log" setup_project "$proj" --dry-run python \
+      || bad "--dry-run failed over a project's own $item"
+    grep -q "Left in place: $item " "$SANDBOX/own-$item-dry.log" \
+      && ! grep -q -- "── $item .*-> " "$SANDBOX/own-$item-dry.log" \
+      && ok "--dry-run says $item stays, and does not promise a link" \
+      || bad "--dry-run misreports a project's own $item"
+
+    run_logged "$SANDBOX/own-$item.log" setup_project "$proj" python \
+      || bad "setup-project.sh python failed over a project's own $item"
+    [ ! -L "$proj/.claude/$item" ] && [ -f "$proj/.claude/$item/mine/own.md" ] \
+      && [ "$(count_backups "$proj/.claude/$item")" = "0" ] \
+      && ok "the project's own $item directory is left alone" \
+      || bad "the project's own $item directory was moved or replaced"
+    for other in agents skills rules; do
+      [ "$other" = "$item" ] || [ -L "$proj/.claude/$other" ] \
+        || bad "$other was not linked beside the project's own $item"
+    done
+
+    run_logged "$SANDBOX/own-$item-check.log" setup_project "$proj" --check python \
+      && ok "--check passes with the project's own $item" \
+      || bad "--check reports a project's own $item as a problem"
+  done
+
+  # A .claude that is itself a link is replaced, so nothing seen through it
+  # belongs to the project.
+  local elsewhere="$SANDBOX/elsewhere" linked="$SANDBOX/project-linked-claude"
+  mkdir -p "$elsewhere/skills" "$linked"
+  ln -s "$elsewhere" "$linked/.claude"
+  run_logged "$SANDBOX/linked-claude.log" setup_project "$linked" python \
+    || bad "setup-project.sh python failed over a linked .claude"
+  [ -L "$linked/.claude/skills" ] && [ -d "$elsewhere/skills" ] \
+    && ok "a linked .claude is replaced and still gets every link" \
+    || bad "a linked .claude left the project without its skills link"
 }
 
 # The installer must refuse to install into its own repo: there .claude/skills
@@ -544,6 +586,7 @@ cmd_install() {
 
   global_backup_scenario
   project_backup_scenario
+  own_directories_scenario
   own_repo_scenario
   plugin_scenario
 
