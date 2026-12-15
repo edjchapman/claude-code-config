@@ -46,7 +46,7 @@ A clean `all` run reports:
 
 ```
 == Summary
-  pass=83 fail=0 skip=1
+  pass=92 fail=0 skip=1
 ```
 
 The one skip is `notify-attention.sh` (fires a real desktop banner). Opt in with `DRIVE_NOTIFY=1`. Add `DRIVE_KEEP=1` to keep the sandbox directory and inspect what the hooks wrote.
