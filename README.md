@@ -593,7 +593,7 @@ flowchart LR
 ```
 
 > [!NOTE]
-> Run it from **your project's** root; it refuses to run inside `claude-code-config` itself. **Nothing of the project's is deleted:** a real `.claude/agents`, `skills`, or `rules` folder, and a `settings.local.json` or `.mcp.json` that regenerating would change, are each moved beside the original as `<name>.backup.<timestamp>`.
+> Run it from **your project's** root; it refuses to run inside `claude-code-config` itself. **Nothing of the project's is deleted:** a real `.claude/agents`, `skills`, or `rules` folder is the project's own, so it stays where it is and is not linked, and a `settings.local.json` or `.mcp.json` that regenerating would change is moved beside the original as `<name>.backup.<timestamp>`.
 
 **1. Preview** — this changes nothing:
 
@@ -618,7 +618,7 @@ cd ~/my-project
 
 A healthy project ends with `All checks passed!`. Run the same command later to detect drift, and re-run step 2 to fix it. `--status` shows what a project currently has.
 
-**4. Tell git what is personal.** Add the symlinks to the project's `.gitignore`:
+**4. Tell git what is personal.** Add the symlinks to the project's `.gitignore`, leaving out any folder the project keeps for itself:
 
 ```gitignore
 # Claude Code symlinks (personal config)
