@@ -18,8 +18,9 @@ symlinks `~/.claude/` at the clone that runs it, so a second clone (e.g. an old
 # Project setup (run from target project directory; refused inside this repo).
 # Links agents, skills and rules — rules only when `claude plugin list` reports
 # this repo's plugin enabled, since the plugin already provides the other two.
-# Both setup scripts move a real directory or changed file aside as
-# <name>.backup.<timestamp> instead of deleting it.
+# A real directory of the project's own is left in place and not linked.
+# A changed settings.local.json or .mcp.json, and in global setup a real
+# directory too, is moved to <name>.backup.<timestamp> instead of deleted.
 <repo>/scripts/setup-project.sh <template> [template2...]
 <repo>/scripts/setup-project.sh django --tooling  # + vendor the make-check tooling layer
 <repo>/scripts/setup-project.sh --list       # Show templates
