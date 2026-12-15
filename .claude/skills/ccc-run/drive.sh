@@ -410,6 +410,35 @@ own_repo_scenario() {
     || bad "--dry-run was refused from the config repo"
 }
 
+# Importing a payload script, as the unit tests do, leaves a __pycache__ beside
+# it. Run against a copy, so the stray directory is planted and not assumed.
+tooling_stray_dir_scenario() {
+  head_ "install-tooling.sh installs past a stray directory in the payload"
+  local copy="$SANDBOX/tooling-copy" proj="$SANDBOX/project-tooling-real" path missing=""
+  mkdir -p "$copy" "$proj"
+  cp -R "$REPO_ROOT/scripts" "$REPO_ROOT/tooling" "$copy/"
+  mkdir -p "$copy/tooling/scripts/__pycache__"
+
+  run_logged "$SANDBOX/tooling-stray-dry.log" \
+    bash "$copy/scripts/install-tooling.sh" --dry-run --target "$proj" \
+    && ! grep -q '__pycache__' "$SANDBOX/tooling-stray-dry.log" \
+    && ok "--dry-run does not offer the stray directory" \
+    || bad "--dry-run failed, or listed the stray directory"
+  run_logged "$SANDBOX/tooling-stray.log" \
+    bash "$copy/scripts/install-tooling.sh" --target "$proj" \
+    && ok "install-tooling.sh exited 0" \
+    || bad "install-tooling.sh failed on a stray directory"
+  [ ! -e "$proj/scripts/__pycache__" ] \
+    && ok "the stray directory was not installed" \
+    || bad "the stray directory was installed"
+  for path in Makefile scripts/check-links.sh .githooks/pre-commit .github/workflows/check.yml .claude/settings.json; do
+    [ -f "$proj/$path" ] || missing="$missing $path"
+  done
+  [ -z "$missing" ] \
+    && ok "every payload group was installed" \
+    || bad "not installed:$missing"
+}
+
 # With the plugin enabled, agents and skills already reach the project through
 # the plugin, so linking them again lists each one twice. Rules are the one
 # thing a plugin cannot ship.
@@ -571,6 +600,7 @@ cmd_install() {
   is_empty_dir "$tooling" \
     && ok "install-tooling.sh --dry-run wrote no files" \
     || bad "install-tooling.sh --dry-run wrote: $(ls -A "$tooling" | tr '\n' ' ')"
+  tooling_stray_dir_scenario
 }
 
 # ---------------------------------------------------------------------------
