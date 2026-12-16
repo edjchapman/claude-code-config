@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.7.0](https://github.com/edjchapman/claude-code-config/compare/2.6.2...2.7.0) (2026-12-16)
+
+
+### Features
+
+* **settings:** turn off idle compaction ([#285](https://github.com/edjchapman/claude-code-config/issues/285)) ([dddfe50](https://github.com/edjchapman/claude-code-config/commit/dddfe505e61e41c46511d685b84ff15759bb4165))
+
+
+### Bug Fixes
+
+* **hooks:** run ruff check and local formatters from the edited file's repo ([#291](https://github.com/edjchapman/claude-code-config/issues/291)) ([34b01ac](https://github.com/edjchapman/claude-code-config/commit/34b01aca0cca87022d91a6a1b6c888778dec5451))
+* **hooks:** run ruff format only in repos that use it ([#290](https://github.com/edjchapman/claude-code-config/issues/290)) ([093078d](https://github.com/edjchapman/claude-code-config/commit/093078d2e2afbc1dc5c7302652ced512a735470f))
+* **scripts:** leave a project's own agents, skills and rules in place ([#288](https://github.com/edjchapman/claude-code-config/issues/288)) ([a712aff](https://github.com/edjchapman/claude-code-config/commit/a712affe693a2609e2897545b533b196db7b3efa))
+* **scripts:** skip stray directories when installing tooling ([#287](https://github.com/edjchapman/claude-code-config/issues/287)) ([4bbd035](https://github.com/edjchapman/claude-code-config/commit/4bbd035bb817437d1f4c97383850ddc4a058b4b0))
+* **skills:** make ccc-later fill every field its template has ([#289](https://github.com/edjchapman/claude-code-config/issues/289)) ([9786ec1](https://github.com/edjchapman/claude-code-config/commit/9786ec143ac9e7386b0f8bd2548b444cb5833c46))
+
 ## [2.6.2](https://github.com/edjchapman/claude-code-config/compare/2.6.1...2.6.2) (2026-12-10)
 
 
