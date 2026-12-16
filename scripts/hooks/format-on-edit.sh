@@ -10,8 +10,31 @@
 # the harness — relying on it made this hook a silent no-op.) A positional arg
 # is still honoured as a fallback for manual runs and tests.
 # Only runs if the relevant formatter is available.
+#
+# `ruff format` runs only in a repo that runs it itself. A repo that never
+# adopted it gets reformatted lines it didn't ask for, and that diff can break
+# its own gates (a line-count ratchet, a no-unrelated-changes review). A file
+# outside any git repo has no convention to break, so it is still formatted.
 
 set -u
+
+# True when the repo owning <file> runs ruff format: a ruff format config on the
+# way from the file up to the repo root, or a pre-commit hook, Makefile,
+# justfile or CI workflow that calls it. The file decides the repo, not the
+# session's working directory, which may be another repo entirely.
+uses_ruff_format() {
+  local dir root
+  dir=$(cd "$(dirname "$1")" 2> /dev/null && pwd -P) || return 1
+  root=$(git -C "$dir" rev-parse --show-toplevel 2> /dev/null) || return 0
+  while :; do
+    grep -Eqs '^\[(tool\.ruff\.)?format\]' "$dir/pyproject.toml" "$dir/ruff.toml" "$dir/.ruff.toml" && return 0
+    [ "$dir" = "$root" ] || [ "$dir" = / ] && break
+    dir=$(dirname "$dir")
+  done
+  grep -Eqs 'ruff[- ]format' "$root/.pre-commit-config.yaml" "$root/Makefile" "$root/justfile" && return 0
+  grep -Eqrs 'ruff[- ]format' "$root/.github/workflows" && return 0
+  return 1
+}
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/hook-input.sh
@@ -38,7 +61,7 @@ case "$FILE_PATH" in
         exit 0
       fi
     fi
-    $RUFF format --quiet "$FILE_PATH" 2> /dev/null
+    uses_ruff_format "$FILE_PATH" && $RUFF format --quiet "$FILE_PATH" 2> /dev/null
     $RUFF check --fix --quiet "$FILE_PATH" 2> /dev/null
     ;;
   *.js | *.jsx | *.ts | *.tsx | *.css | *.scss | *.json | *.md)
