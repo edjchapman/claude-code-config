@@ -28,7 +28,7 @@ jobs:
           echo "force_failure was set: failing before release-please runs."
           exit 1
 
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5
         with:
           # Manifest-driven config; see release-please-config.json and
           # .release-please-manifest.json in the repo root.
