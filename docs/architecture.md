@@ -152,7 +152,7 @@ Prompt-type hooks invoke a fast model on every fire and incur token cost. Becaus
 
 <!-- prettier-ignore-start -->
 
-Claude Code documents **34** hook events; this repo wires 14 of them above. Documented events it does not wire, with their matcher field as confirmed against the docs on 2026-11-30:
+Claude Code documents **35** hook events; this repo wires 14 of them above. Documented events it does not wire, with their matcher field as confirmed against the docs on 2026-12-14:
 
 | Event                 | Fires when                                                      | Matcher field                                       |
 | --------------------- | --------------------------------------------------------------- | --------------------------------------------------- |
@@ -164,6 +164,7 @@ Claude Code documents **34** hook events; this repo wires 14 of them above. Docu
 | `SubagentStart`       | a subagent is spawned                                           | agent type                                          |
 | `TaskCreated`         | a task is created via `TaskCreate`                              | none (no-matcher)                                   |
 | `TaskCompleted`       | a task is marked completed                                      | none (no-matcher)                                   |
+| `Interrupt`           | an interrupt (such as `Esc`) ends the main conversation's turn  | interrupt source (`user`, `session`, `system`)      |
 | `TeammateIdle`        | an agent-team teammate is about to go idle                      | none (no-matcher)                                   |
 | `InstructionsLoaded`  | a `CLAUDE.md` / `.claude/rules/*.md` loads into context         | load reason (`session_start`, `path_glob_match`, …) |
 | `ConfigChange`        | a configuration file changes during a session                   | configuration source                                |
