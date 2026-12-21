@@ -238,7 +238,6 @@ CURATED_SETTINGS_TOPICS = (
 # reference on 2026-12-01.
 DOCUMENTED_SETTINGS_KEYS = {
     # Model and responses
-    "advisorModel": "model that answers the advisor tool",
     "alwaysThinkingEnabled": "",
     "effortLevel": "legacy default reasoning effort, ignored on Opus 5.5+",
     "fallbackModel": "",
