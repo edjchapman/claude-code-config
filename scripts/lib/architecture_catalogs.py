@@ -46,7 +46,7 @@ class PlatformEvent(NamedTuple):
     adopt: str = ""  # why it would be worth wiring here, if it would
 
 
-EVENTS_VERIFIED_ON = "2026-11-30"
+EVENTS_VERIFIED_ON = "2026-12-14"
 
 NO_MATCHER = "none (no-matcher)"
 
@@ -110,6 +110,11 @@ DOCUMENTED_EVENTS = [
         "the turn ends due to an API error",
         "error type (`rate_limit`, `server_error` (includes HTTP 529 overloaded), …)",
         "matched on `rate_limit` / `server_error`, complements the `fallbackModel` chain",
+    ),
+    PlatformEvent(
+        "Interrupt",
+        "an interrupt (such as `Esc`) ends the main conversation's turn",
+        "interrupt source (`user`, `session`, `system`)",
     ),
     PlatformEvent("TeammateIdle", "an agent-team teammate is about to go idle", NO_MATCHER),
     PlatformEvent(
@@ -179,11 +184,16 @@ SETTINGS_KEY_GLOSSES = {
         "with virtualized scrollback; `default` is the classic one. Matches `/tui`"
     ),
     "autoMemoryEnabled": "Auto-memory on/off (platform default `true`)",
+    "idleCompaction": (
+        "`false` stops a long conversation being compacted while it sits idle; "
+        "auto-compaction at the window still runs"
+    ),
     "inputNeededNotifEnabled": "Push notification when Claude is waiting on you",
     "agentPushNotifEnabled": "Push notification when Claude decides one is worth sending",
     "modelSettings": (
         "Per-model config keyed by model ID (`effortLevel`, `maxEffortLevel`, "
-        "`autoCompactWindow`) — Opus 5.5 and Fable 5.2 run at `high` effort and "
+        "`autoCompactWindow`) — Opus 5.6, Opus 5.5 and Fable 5.2 run at `high` "
+        "effort and "
         "compact on the model-tuned `auto` window"
     ),
     "syncClaudeAiSkills": (
@@ -234,7 +244,6 @@ CURATED_SETTINGS_TOPICS = (
 # reference on 2026-12-14.
 DOCUMENTED_SETTINGS_KEYS = {
     # Model and responses
-    "advisorModel": "model that answers the advisor tool",
     "alwaysThinkingEnabled": "",
     "effortLevel": "legacy default reasoning effort, ignored on Opus 5.5+",
     "fallbackModel": "",

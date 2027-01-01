@@ -152,21 +152,22 @@ copy_file "$PAYLOAD/Makefile" "Makefile"
 copy_file "$PAYLOAD/editorconfig" ".editorconfig"
 copy_file "$PAYLOAD/markdownlint-cli2.jsonc" ".markdownlint-cli2.jsonc"
 
-# Validator scripts.
+# Validator scripts. Payload loops take regular files only: importing a payload
+# script leaves a __pycache__ here, and cp aborts the install on a directory.
 for f in "$PAYLOAD"/scripts/*; do
-  [ -e "$f" ] || continue
+  [ -f "$f" ] || continue
   copy_file "$f" "scripts/$(basename "$f")"
 done
 
 # Git hooks (target activates them via core.hooksPath .githooks).
 for f in "$PAYLOAD"/githooks/*; do
-  [ -e "$f" ] || continue
+  [ -f "$f" ] || continue
   copy_file "$f" ".githooks/$(basename "$f")"
 done
 
 # CI workflows.
 for f in "$PAYLOAD"/github/workflows/*; do
-  [ -e "$f" ] || continue
+  [ -f "$f" ] || continue
   copy_file "$f" ".github/workflows/$(basename "$f")"
 done
 
