@@ -187,7 +187,8 @@ SETTINGS_KEY_GLOSSES = {
     "agentPushNotifEnabled": "Push notification when Claude decides one is worth sending",
     "modelSettings": (
         "Per-model config keyed by model ID (`effortLevel`, `maxEffortLevel`, "
-        "`autoCompactWindow`) — Opus 5.5 and Fable 5.2 run at `high` effort and "
+        "`autoCompactWindow`) — Opus 5.6, Opus 5.5 and Fable 5.2 run at `high` "
+        "effort and "
         "compact on the model-tuned `auto` window"
     ),
     "syncClaudeAiSkills": (
