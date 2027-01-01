@@ -46,7 +46,7 @@ class PlatformEvent(NamedTuple):
     adopt: str = ""  # why it would be worth wiring here, if it would
 
 
-EVENTS_VERIFIED_ON = "2026-11-30"
+EVENTS_VERIFIED_ON = "2026-12-14"
 
 NO_MATCHER = "none (no-matcher)"
 
@@ -110,6 +110,11 @@ DOCUMENTED_EVENTS = [
         "the turn ends due to an API error",
         "error type (`rate_limit`, `server_error` (includes HTTP 529 overloaded), …)",
         "matched on `rate_limit` / `server_error`, complements the `fallbackModel` chain",
+    ),
+    PlatformEvent(
+        "Interrupt",
+        "an interrupt (such as `Esc`) ends the main conversation's turn",
+        "interrupt source (`user`, `session`, `system`)",
     ),
     PlatformEvent("TeammateIdle", "an agent-team teammate is about to go idle", NO_MATCHER),
     PlatformEvent(
