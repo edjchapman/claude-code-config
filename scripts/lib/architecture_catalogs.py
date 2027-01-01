@@ -241,7 +241,7 @@ CURATED_SETTINGS_TOPICS = (
 #
 # A listed key that stops passing (removed, deprecated, made managed-only) is
 # as much a mismatch as a passing key that is missing. Verified against the
-# reference on 2026-12-01.
+# reference on 2026-12-14.
 DOCUMENTED_SETTINGS_KEYS = {
     # Model and responses
     "alwaysThinkingEnabled": "",
@@ -268,6 +268,7 @@ DOCUMENTED_SETTINGS_KEYS = {
     "fileCheckpointingEnabled": "`false` stops the file snapshots `/rewind` restores from",
     "idleCompaction": "`false` stops compaction of idle long sessions",
     "plansDirectory": "where plan-mode plan files are written",
+    "precomputeCompactionEnabled": "`false` stops writing the compaction summary in the background",
     "skillListingBudgetFraction": "share of the context window for the skill listing, default 1%",
     "skillListingMaxDescChars": "per-skill description cap in the listing, default 1536",
     # Hooks and automation
