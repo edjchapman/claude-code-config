@@ -10,6 +10,10 @@
     "haiku"
   ],
   "modelSettings": {
+    "claude-opus-5-6": {
+      "effortLevel": "high",
+      "autoCompactWindow": "auto"
+    },
     "claude-opus-5-5": {
       "effortLevel": "high",
       "autoCompactWindow": "auto"
@@ -270,6 +274,7 @@
   },
   "tui": "fullscreen",
   "autoMemoryEnabled": true,
+  "idleCompaction": false,
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,
   "inputNeededNotifEnabled": true,

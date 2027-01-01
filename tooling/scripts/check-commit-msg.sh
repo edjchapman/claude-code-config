@@ -71,7 +71,7 @@ case "$subject" in
     ;;
 esac
 
-if printf '%s' "$subject" | grep -Eq "$SUBJECT_RE"; then
+if grep -Eq "$SUBJECT_RE" <<<"$subject"; then
   # Conforms. Length is advisory only — warn but never fail, even in --strict.
   if [ "${#subject}" -gt "$MAX_LEN" ]; then
     echo "WARN: commit subject is ${#subject} chars (>${MAX_LEN}); consider tightening."

@@ -55,14 +55,17 @@ Create a new "Later" item — a personal backlog entry for things to learn, rese
    - Strip special characters (slashes, colons, quotes, etc.)
    - Example: "Learn Rust Async" → `learn-rust-async.md`
 
-4. **Fill in metadata**: Copy the template and replace:
+4. **Fill in metadata**: Copy the template and replace the placeholder in its title and in every `**Field:**` line above the first section:
 
    - `# [Title]` → `# <the provided title>`
-   - `**Added:** YYYY-MM-DD` → today's date
-   - `**Priority:** Medium` → the chosen priority
-   - `**Status:** New` → leave as New
+   - `**Added:**` → today's date
+   - `**Priority:**` → the chosen priority
+   - `**Status:**` → `New`
+   - **Any other field the template has** → a value drafted from the title and this conversation, following what the placeholder asks for. Show the drafts in step 5 for the user to confirm or correct; ask outright for one you have no basis to draft.
 
-5. **Gather content from the user**: Ask the user to provide content for each section. Ask all at once or in a natural flow:
+   Done when every field line holds a real value: no `TODO`, no sample text, no list of choices.
+
+5. **Gather content from the user**: Ask the user to provide content for each section, and to confirm the fields drafted in step 4. Ask all at once or in a natural flow:
 
    - **What** — brief description of the item
    - **Why** — why it's worth pursuing

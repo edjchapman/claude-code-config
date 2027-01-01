@@ -150,7 +150,7 @@ grep -Eq '^\s+font:' "$TARGET/mkdocs.yml" \
 grep -Eq '^\s+name: material' "$TARGET/mkdocs.yml" \
   && warnings+=("theme.name: (already provided by the shared layer)")
 if grep -q '^extra_css:' "$TARGET/mkdocs.yml" \
-  && ! grep -A 5 '^extra_css:' "$TARGET/mkdocs.yml" | grep -q 'stylesheets/custom.css'; then
+  && ! grep -q 'stylesheets/custom.css' < <(grep -A 5 '^extra_css:' "$TARGET/mkdocs.yml"); then
   warnings+=("extra_css: (child list omits stylesheets/custom.css — palette will not load)")
 fi
 grep -Eq '^\s+generator:' "$TARGET/mkdocs.yml" \
