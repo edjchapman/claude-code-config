@@ -246,7 +246,7 @@ Skills use the official nested layout: `skills/<name>/SKILL.md`. Custom commands
 - `ccc-api-design`: REST API conventions — resources, status codes, pagination, error shapes. Use when designing or reviewing routes, controllers, endpoints, serializers, or schemas.
 - `ccc-django-patterns`: Django app-layer and ORM conventions. Use when editing models, views, serializers, admin, managers, signals, migrations, or querysets.
 - `ccc-docker-patterns`: Container build, security, and caching conventions. Use when editing Dockerfiles, Compose files, build contexts, or .dockerignore.
-- `ccc-git-workflow`: Git branching, commits, PRs, and release workflows. Use for anything under .git, and for tricky operations — interactive rebase, cherry-picking, bisecting, reflog recovery. To resolve an in-progress merge or rebase conflict, use the resolving-merge-conflicts skill.
+- `ccc-git-workflow`: Git branching, commits, PRs, and release workflows. Use for anything under .git, and for tricky operations — interactive rebase, merge-conflict resolution, cherry-picking, bisecting, reflog recovery.
 - `ccc-infrastructure`: Terraform, Kubernetes, and Helm conventions. Use when editing infrastructure modules, manifests, charts, or deployment config.
 - `ccc-security-patterns`: Auth, input-validation, and secrets conventions. Use when writing or reviewing authentication, authorization, middleware, routes, JWT, CSRF, or CORS code; for a full audit of pending changes use /security-review.
 - `ccc-testing-patterns`: Test structure, fixtures, factories, and mocking conventions. Use when writing or reviewing tests, or files named test\_\*, \*\_test, \*.test.\*, or \*.spec.\*.
@@ -259,7 +259,7 @@ Skills use the official nested layout: `skills/<name>/SKILL.md`. Custom commands
 - `/ccc-hotfix`: Ship an urgent production fix — minimal change, targeted tests, PR. Use when the user says "hotfix" or describes a bug that has to reach main now.
 - `/ccc-later`: Create a "Later" backlog item (Learn / Research / Do / Read) from a configurable template. **User-only.**
 - `/ccc-mkdocs-style`: Install or refresh the shared MkDocs Material style layer (Ink & Indigo on warm paper). Use when setting up or restyling a docs project.
-- `/ccc-pr`: Open a pull request with a well-crafted description. Use when branch work is finished and ready for review.
+- `/ccc-pr`: Open a pull request for the current branch. Use when branch work is finished and ready for review.
 - `/ccc-project-setup`: Bootstrap a new repository end-to-end, or install this config's tooling into an existing one. Use when starting a new repo, or when applying the quality gate, git hooks, CI, and branch protection to a project that already exists.
 - `/ccc-refinement`: Prepare technical analysis for backlog refinement meetings. **User-only.**
 - `/ccc-standup`: Summarize recent work across Git, GitHub, and Jira into a standup document. Use when asked what you worked on recently. **Schedulable** — fired by the daily standup routine (issue #51).
