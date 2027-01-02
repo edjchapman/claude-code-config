@@ -58,7 +58,7 @@ WARN_ITEM_BYTES = 350
 ACCEPTED_OVERSIZE_ITEMS: dict[str, int] = {
     # Kept for its Spec axis (review against the originating issue), which the
     # bundled /code-review lacks and /implement depends on. #159.
-    "mattpocock-skills:code-review (description)": 420,
+    "mattpocock-skills:code-review (description)": 419,
 }
 
 # Current use is ~1.6k; the margin admits a small plugin but not a large one.

@@ -1,10 +1,10 @@
 ---
 name: ccc-pr
-description: Open a pull request with a well-crafted description. Use when branch work is finished and ready for review.
+description: Open a pull request for the current branch. Use when branch work is finished and ready for review.
 argument-hint: "[--draft] [--base <branch>]"
 ---
 
-Help me create a pull request with a well-crafted description.
+Help me open a pull request for the current branch.
 
 ## Arguments
 
@@ -93,11 +93,21 @@ Search for PR templates in order:
 
 **If no template found:**
 
-- Use default structure (see Step 7)
+- Use the body format Step 7 selects
 
 ### Step 7: Generate PR description
 
-**Default structure (if no template):**
+This skill owns opening the pull request; the body's format comes from the first of
+these that applies:
+
+1. **The repo's PR template** (Step 6).
+2. **The `mattpocock-skills:pr` skill**, if it is available: follow its template.
+3. **The default structure below.**
+
+Whichever applies, the body still carries the closing keyword from Step 5 and the Jira
+link from Step 4, each on its own line.
+
+**Default structure:**
 
 ```markdown
 ## Summary

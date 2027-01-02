@@ -50,11 +50,11 @@ Rule re-applied for `mattpocock-skills@mattpocock` (enabled 2026-07-31, via the 
 
 The 2026-08-24 review re-applied the rule again, this time across primitive types, and resolved three surviving collisions by **delegation** rather than retirement — nothing was deleted:
 
-| Kept primitive          | Collided with               | Trigger now                                                |
-| ----------------------- | --------------------------- | ---------------------------------------------------------- |
-| `@bug-resolver`         | `diagnosing-bugs`           | a dispatched investigation; method deferred to the skill   |
-| `@performance-engineer` | `diagnosing-bugs`           | planned optimization only; regressions routed to the skill |
-| `/ccc-git-workflow`     | `resolving-merge-conflicts` | dropped "merge-conflict resolution" from its trigger       |
+| Kept primitive          | Collided with               | Trigger now                                                   |
+| ----------------------- | --------------------------- | ------------------------------------------------------------- |
+| `@bug-resolver`         | `diagnosing-bugs`           | a dispatched investigation; method deferred to the skill      |
+| `@performance-engineer` | `diagnosing-bugs`           | planned optimization only; regressions routed to the skill    |
+| `/ccc-git-workflow`     | `resolving-merge-conflicts` | took merge-conflict resolution back: v1.3.2 removed the skill |
 
 Examined and found _not_ colliding: `/ccc-refinement` (Jira ticket → analysis, the inverse of `to-tickets`, and user-only so it never auto-fires), `@test-engineer` (writes tests; `tdd` drives design), `/ccc-api-design` (REST shape; `codebase-design` is module seams), `/ccc-project-setup` (strictly broader than `setup-pre-commit`), and `wizard` against `/ccc-project-setup`, `/ccc-infrastructure`, `@devops-engineer` and `@database-architect` (those execute the work themselves; `wizard` emits a bash walkthrough for steps only a human can perform, such as a third-party dashboard, and its trigger says so — a different situation, not a competing method). ADRs were a three-way collision — `/ccc-adr`, `@documentation-writer`, and `domain-modeling` all write `docs/adr/` in three different formats — resolved by publishing the house format at the destination in [`docs/adr/README.md`](adr/README.md), which the vendored writer reads and this repo cannot edit into it.
 
@@ -76,6 +76,16 @@ A tag can be re-cut, so the lockfile's `commit` is the fixed baseline:
 - **A failure outside a bump** means the clone moved without the pin moving. Treat it as an unreviewed upstream change: read what changed before regenerating.
 
 The pin moved from an untagged `main` commit to `v1.2.3` in #152, which added `wizard` and `writing-for-agents` as model-invocable skills, absorbed by raising the context budget in the same change. `writing-for-agents` triggers on "creating or editing skills, or modifying AGENTS.md or CLAUDE.md" — the work this repository exists for — but it competes with a document (this guide), not with a dispatchable primitive, so it is additive rather than a collision; expect it to fire when editing primitives here, and defer to the Self-Extension Guide below where the two disagree.
+
+The pin moved to `v1.3.2` on 2027-01-02. The always-loaded cost fell by 109 B, and three upstream changes needed an answer here:
+
+- **`resolving-merge-conflicts` was removed.** `/ccc-git-workflow` took merge-conflict resolution back into its trigger; its body had kept the guidance.
+- **`pr` was added, model-invocable, triggered by "writing a PR body".** It competed with `/ccc-pr`, resolved by delegation: `/ccc-pr` owns opening the pull request, and takes the body's format from the repo's PR template, then from `pr`, then from its own default. Expect `pr` to fire in a repo that has a template too; the template is the house format.
+- **The `CONTEXT.md` convention was renamed to `GLOSSARY.md`.** The vendored skills now read only `GLOSSARY.md`, so this repo's root `CONTEXT.md` is invisible to them until it is renamed. That rename touches generator code, tests and `/ccc-project-setup`, and is not done yet.
+
+<!-- TODO: rename CONTEXT.md to GLOSSARY.md here and in /ccc-project-setup, then delete the third bullet's last sentence. -->
+
+`domain-modeling` now triggers on "recording or editing an ADR", which sharpens its overlap with `/ccc-adr`; the house format in [`docs/adr/README.md`](adr/README.md) is still the resolution. `implement-spec` and `retro` arrived user-only, at no always-loaded cost.
 
 ## What earns always-loaded context
 
