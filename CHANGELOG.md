@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.0](https://github.com/edjchapman/claude-code-config/compare/2.7.0...2.8.0) (2027-01-02)
+
+
+### Features
+
+* **plugins:** bump mattpocock-skills to v1.3.2 ([#297](https://github.com/edjchapman/claude-code-config/issues/297)) ([27e4600](https://github.com/edjchapman/claude-code-config/commit/27e46006624e4c1c165d3b5d52612ef1e18bed1a))
+
 ## [2.7.0](https://github.com/edjchapman/claude-code-config/compare/2.6.2...2.7.0) (2027-01-01)
 
 
